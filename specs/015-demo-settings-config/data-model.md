@@ -7,18 +7,19 @@ Editable state held by the Demo Settings panel.
 | Field | Type | Notes |
 | --- | --- | --- |
 | `demoName` | `string` | Required after trimming. Written as `demo_name`. |
+| `demoEnd` | `number` | Finite value `>= 0`, persisted in project variable `endTime`. |
 | `loop` | `boolean` | Written as `loop 1` or `loop 0`. |
 | `sound` | `boolean` | Written as `sound 1` or `sound 0`. |
 | `debugGrid` | `boolean` | Read from and written to the project DB as `grid`. Sent to Phoenix as `debugFloor`. |
 | `logDetail` | `0 | 1 | 2 | 3` | Log detail option selected by the user. |
 
-## TimelineDemoEnd
+## ConfiguredDemoEnd
 
-Calculated value, not directly edited in the panel.
+Project duration edited directly in the panel. It is independent from the maximum section end.
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `demoEnd` | `number` | Maximum end time of all bars in the loaded project. `0` when no bars exist. |
+| `demoEnd` | `number` | Stored as `endTime`; a legacy project without it falls back once to the latest valid section end or `0`. |
 
 ## LogDetailOption
 
@@ -41,7 +42,7 @@ Network request body sent to Phoenix.
 | `sound` | `boolean` | Sound enabled flag. |
 | `debugFloor` | `boolean` | Phoenix API field populated from the DB `grid` value. |
 | `logDetail` | `0 | 1 | 2 | 3` | Supported log level only. |
-| `demoEnd` | `number` | Current maximum bar end time. |
+| `demoEnd` | `number` | Current manually configured demo end. |
 
 ## DemoSettingsResponse
 

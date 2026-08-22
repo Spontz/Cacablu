@@ -23,6 +23,7 @@ type GraphicsContextUpdate = {
 type GraphicsFboUpdate = Pick<DbFbo, 'id' | 'ratio' | 'width' | 'height' | 'format' | 'colorAttachments' | 'filter'>;
 type DemoSettingsUpdate = {
   demoName: string;
+  demoEnd: number;
   loop: boolean;
   sound: boolean;
   debugGrid: boolean;
@@ -826,6 +827,7 @@ function makeSession(
 
     updateDemoSettings(settings): void {
       upsertVariable(db, data.variables, 'demoName', settings.demoName);
+      upsertVariable(db, data.variables, 'endTime', String(settings.demoEnd));
       upsertVariable(db, data.variables, 'demoLoop', settings.loop ? '1' : '0');
       upsertVariable(db, data.variables, 'demoSound', settings.sound ? '1' : '0');
       upsertVariable(db, data.variables, 'debugEnableGrid', settings.debugGrid ? '1' : '0');

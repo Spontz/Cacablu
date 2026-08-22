@@ -113,3 +113,19 @@ Follow-up validation: scoped ESLint, all 183 unit tests, production build, and t
 - Codec tests, Timeline placement tests, and DB transaction tests affect separate modules.
 - Pool integration can proceed after envelope types while Timeline target UI is developed.
 - Typecheck/unit tests and browser fixture preparation can run independently.
+
+## Amendment: Cross-Window Pool Copy/Cut/Paste Menus
+
+- [x] T051 Extend the Pool clipboard envelope with validated optional Cut origin metadata while retaining a self-contained recursive payload.
+- [x] T052 Publish rich Pool payloads for `Edit > Cut` as well as Copy, and preserve same-session Cut/Move behavior by matching the local one-time token.
+- [x] T053 Commit external destination copies before acknowledging a Cut to the live origin editor.
+- [x] T054 Consume only a matching pending Cut in the original active project session and add an independent source Undo entry.
+- [x] T055 Add unit coverage for Cut metadata round-trip and rejection.
+- [x] T056 Add `scripts/playwright-cross-window-pool-clipboard-check.mjs` with two-page Edit-menu Copy/Paste and Cut/Paste cases using independent project handles.
+- [x] T057 Run the amended focused unit, typecheck, lint, and two-page Playwright validation.
+
+Amendment validation: TypeScript typecheck passed; scoped ESLint passed; all 42
+unit files and 255 tests passed; the production build passed with existing
+Mantine directive and bundle-size warnings; and
+`npm run test:cross-window-pool-clipboard` passed both menu workflows and Undo
+across two independent project pages.

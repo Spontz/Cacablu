@@ -7,6 +7,7 @@ import { createAppState } from '../../src/state/app-state';
 import {
   findResourceImportConflict,
   syncImportedResourceFileToPhoenix,
+  syncReferencedResourceBarsToPhoenix,
 } from '../../src/services/resource-file-import';
 
 const file: DbFile = {
@@ -154,5 +155,25 @@ describe('imported Pool file synchronization', () => {
     expect(result).toEqual({ written: false, syncedBarIds: [], failedBarIds: [] });
     expect(writeFile).not.toHaveBeenCalled();
     expect(replaceOne).not.toHaveBeenCalled();
+  });
+});
+
+describe('referenced resource section synchronization', () => {
+  it('updates every unique section that references a saved CAM file', async () => {
+    const receivedIds: string[] = [];
+    const replaceOne = vi.fn(async (section: { id: string }) => {
+      receivedIds.push(section.id);
+      return sectionResult();
+    });
+
+    const result = await syncReferencedResourceBarsToPhoenix(
+      database(),
+      [12, 11, 12],
+      { replaceOne },
+      createAppState(),
+    );
+
+    expect(receivedIds).toEqual(['12', '11']);
+    expect(result).toEqual({ syncedBarIds: [12, 11], failedBarIds: [] });
   });
 });

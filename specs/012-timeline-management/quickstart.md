@@ -25,6 +25,10 @@
 15. Resize a bar and confirm duration remains positive.
 16. Create a new bar and confirm it appears in the timeline.
 17. Delete a selected bar and confirm it disappears and Bar Editor clears.
+18. Drag across ruler labels, marker labels, layer labels, bar labels, and other non-editable Timeline text and confirm the browser never starts a text selection.
+19. Select a marker, then select one or more bars and press `Delete`/`Supr`; confirm the bars are deleted and the previously selected marker remains intact.
+20. Move and resize bars past the configured demo end and confirm Timeline expands to keep the complete content editable.
+21. Change Bar Type to one with exactly one resolved Script Template and confirm that template loads immediately without an extra menu selection.
 
 ## Phoenix Sync Validation
 

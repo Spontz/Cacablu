@@ -2,8 +2,8 @@
 
 **Feature Branch**: `023-cross-project-copy-paste`  
 **Created**: 2026-07-20  
-**Status**: Implemented; dedicated cross-editor browser regression pending
-**Reopened**: 2026-08-18 for cross-editor Pool drag-and-drop
+**Status**: Implemented; dedicated cross-editor drag browser regression pending
+**Reopened**: 2026-08-22 for cross-window Pool Cut/Paste through Edit menus
 **Input**: User description: "Necesito poder copiar y pegar entre dos pestañas que tengan dos proyectos diferentes cargados barras con sus propiedades y carpetas y archivos del filesystem. En Timeline, el tiempo y la capa seleccionados determinan el punto de pegado; en Filesystem debe funcionar como un copy/paste normal."
 
 ## Runtime Context
@@ -84,6 +84,10 @@ As an editor, I want normal copy/paste and drag-and-drop behavior for project Po
 11. **Given** a cross-editor drag has a sibling-name conflict, malformed or unsupported payload, stale destination, or failed recursive insert, **When** it is dropped, **Then** the complete destination operation is rejected atomically and neither editor is partially modified.
 12. **Given** a successful cross-editor Pool drop, **When** the user invokes Undo in the destination editor, **Then** the complete copied batch is removed in one action without changing the source editor.
 13. **Given** a drag starts and ends inside one Cacablu editor, **When** the destination is valid, **Then** existing same-project drag semantics continue to move the original ids rather than creating cross-project copies.
+14. **Given** projects A and B are open in separate Cacablu windows, **When** the user selects Pool roots in A and invokes `Edit > Copy`, selects a destination in B, and invokes `Edit > Paste`, **Then** B creates an independent recursive copy and A remains unchanged.
+15. **Given** projects A and B remain open in separate Cacablu windows, **When** the user invokes `Edit > Cut` in A and `Edit > Paste` in B, **Then** B commits the complete destination copy before A removes the complete source batch.
+16. **Given** a cross-window Cut payload whose destination validation or insertion fails, **When** Paste is rejected, **Then** A retains every source item in pending-cut state and B contains no partial batch.
+17. **Given** destination insertion succeeds but the origin window is no longer available, **When** the Cut completion cannot be acknowledged, **Then** B retains the committed copy and Cacablu never guesses at or remotely edits an unavailable source project.
 
 ---
 
@@ -129,6 +133,7 @@ As a user with Phoenix connected to the destination tab, I want pasted content s
 - Clipboard payload is truncated, corrupted, from an unsupported future version, or from an untrusted application.
 - The payload is very large because it contains nested binary files.
 - The source tab closes before Paste.
+- The source tab closes or changes project after a cross-window Cut but before its completion acknowledgement.
 - Source and destination projects contain overlapping database ids.
 - Copied bars span non-contiguous times and layers.
 - Destination current time changes after Copy but before Paste.
@@ -148,7 +153,7 @@ As a user with Phoenix connected to the destination tab, I want pasted content s
 ### Functional Requirements
 
 - **FR-001**: Cacablu MUST support self-contained Copy/Paste and Pool drag transfer between independent browser tabs or windows with different loaded projects.
-- **FR-002**: Cross-tab Copy/Paste MUST use the browser/system clipboard, while cross-editor drag MUST use browser drag data; neither route may rely solely on source-tab memory, BroadcastChannel state, or a backend.
+- **FR-002**: Cross-tab Copy/Paste and Cut/Paste content transfer MUST use the browser/system clipboard, while cross-editor drag MUST use browser drag data; no destination insertion may rely solely on source-tab memory, acknowledgement-channel state, or a backend.
 - **FR-003**: Cacablu clipboard payloads MUST include an application identifier, payload kind, schema version, and integrity/shape validation data sufficient to reject unrelated or malformed clipboard content.
 - **FR-004**: Clipboard payload kinds MUST distinguish Timeline bars from Pool resource subtrees.
 - **FR-005**: The clipboard MUST preserve a useful `text/plain` fallback for ordinary text destinations, including normalized Pool paths for copied resources.
@@ -165,15 +170,15 @@ As a user with Phoenix connected to the destination tab, I want pasted content s
 - **FR-016**: Bar Paste MUST reject the entire batch when computed placement is invalid or overlaps existing destination bars; it MUST NOT silently shift content.
 - **FR-017**: Successful bar Paste MUST select all newly created destination bars.
 - **FR-018**: Pool Copy MUST recursively snapshot canonical selected roots, hierarchy, file bytes, names, types, formats, byte counts, and enabled state.
-- **FR-019**: Pool Paste MUST allocate destination-owned ids and recreate independent files/folders without modifying source rows.
+- **FR-019**: Pool Paste MUST allocate destination-owned ids and recreate independent files/folders; Copy MUST preserve source rows, while acknowledged cross-window Cut MUST remove source rows only after destination commit.
 - **FR-020**: Pool Paste destination MUST be the selected folder, the parent of one selected file, or Pool root when selection is empty/root.
 - **FR-021**: Multiple Pool destination selections, stale destinations, sibling-name conflicts, malformed paths, and recursive insert failures MUST reject the whole paste atomically.
 - **FR-022**: Active Timeline context MUST accept only bar payloads and active Resources context MUST accept only Pool payloads.
 - **FR-023**: Native text/editor Copy and Paste MUST take precedence when focus is in an editable control.
 - **FR-024**: Each successful bar or Pool Paste MUST create one atomic Undo entry for the complete destination batch.
-- **FR-025**: Undo MUST remove only the pasted destination entities and MUST NOT alter the source project or consume/rewind external clipboard ownership.
+- **FR-025**: Destination Undo MUST remove only the pasted destination entities and MUST NOT alter the source project or consume/rewind external clipboard ownership; a completed cross-window Cut MUST additionally create an independent source Undo entry that restores the removed source batch.
 - **FR-026**: Copy payloads MUST remain reusable for repeated Paste operations until the system clipboard changes.
-- **FR-027**: Cross-project Cut/Move MUST NOT be introduced; existing same-session Cut behavior remains separate and cross-tab transfer is copy-only.
+- **FR-027**: A Pool Cut clipboard envelope MUST contain the same self-contained validated subtree snapshot as Copy plus an unguessable origin-editor id and one-time cut token.
 - **FR-028**: Copying bars MUST NOT automatically infer or bundle Pool dependencies referenced by scripts; users MAY separately copy required Pool files/folders.
 - **FR-029**: Connected Phoenix synchronization MUST occur only after local destination commit and MUST reuse existing section and scoped asset APIs.
 - **FR-030**: Phoenix disconnection or synchronization failure MUST NOT roll back destination paste or Undo; failures MUST be reported with destination ids/paths when known.
@@ -191,12 +196,18 @@ As a user with Phoenix connected to the destination tab, I want pasted content s
 - **FR-042**: One successful cross-editor drop MUST create one destination Undo entry for the complete copied batch and MUST reuse existing post-commit scoped Phoenix asset synchronization when the destination editor is connected.
 - **FR-043**: Invalid, stripped, stale, or unsupported cross-editor drag data MUST produce no source or destination mutation and MUST provide a clear destination diagnostic.
 - **FR-044**: Dropping a Pool drag into an editable text target MUST preserve the existing normalized `/pool/...` path insertion behavior rather than copying or moving project resources.
+- **FR-045**: `Edit > Copy`, `Edit > Cut`, and `Edit > Paste` MUST support Pool transfer between two simultaneously open Cacablu windows with different loaded project files; keyboard and row-action routes MAY use the same protocol.
+- **FR-046**: Cross-window Cut MUST use destination-first two-phase behavior: validate and atomically commit destination-owned copies, then publish a one-time completion acknowledgement to the matching live origin editor.
+- **FR-047**: The origin editor MUST remove a Cut batch only when the acknowledgement matches its current pending-cut editor id and token and its original project session is still active; duplicate, stale, malformed, or foreign acknowledgements MUST be ignored.
+- **FR-048**: Failed destination Paste MUST publish no Cut acknowledgement and MUST leave the source batch intact; failure to reach or mutate the origin after destination commit MUST never roll back or delete the destination batch.
+- **FR-049**: Successful cross-window Cut MUST create one Undo entry in each affected editor: destination Undo removes the inserted batch and source Undo restores the removed batch, without pretending those independent histories are one distributed transaction.
 
 ### Key Entities
 
 - **Cross-Project Clipboard Envelope**: Versioned application-specific clipboard representation containing one payload kind, source metadata for diagnostics, and a self-contained immutable snapshot.
 - **Bar Clipboard Payload**: Ordered bar snapshots plus the source group anchor derived from earliest start and minimum layer.
 - **Pool Clipboard Payload**: Canonical file/folder roots containing recursive hierarchy, metadata, enabled state, and file bytes.
+- **Pool Cut Transfer**: Optional origin-editor identity and one-time token attached to a self-contained Pool clipboard payload so a live origin can consume its pending cut after destination commit.
 - **Cross-Editor Pool Drag Payload**: Self-contained, versioned Pool subtree snapshot carried by browser drag data together with origin metadata that distinguishes same-editor movement from cross-editor copying.
 - **Timeline Paste Target**: Per-project pair of selected numeric layer and current Timeline time, with visible lane feedback.
 - **Destination Paste Batch**: Atomic group of newly allocated destination bars or Pool entities created by one Paste command.
@@ -213,12 +224,14 @@ As a user with Phoenix connected to the destination tab, I want pasted content s
 - **SC-005**: Nested Pool copy/paste preserves 100% of file bytes, hierarchy, names, metadata, and enabled state with destination-owned ids.
 - **SC-006**: Every invalid/conflicting Pool paste leaves zero partial files or folders.
 - **SC-007**: Timeline, Resources, and editable-text contexts route Copy/Paste without stealing one another's behavior.
-- **SC-008**: One Undo removes 100% of one pasted batch and leaves source project and clipboard unchanged.
+- **SC-008**: One destination Undo removes 100% of one pasted batch without changing clipboard ownership; it leaves a Copy source unchanged and causes no additional source mutation for an already acknowledged Cut.
 - **SC-009**: Disconnected paste performs zero Phoenix requests and connected failure leaves local destination state intact with diagnostics.
 - **SC-010**: Automated tests cover cross-tab serialization, schema rejection, target calculation, atomic collisions, Pool binaries, repeated paste, Undo, and connected/disconnected synchronization.
 - **SC-011**: Typecheck, scoped lint, full tests, production build, and two-tab browser validation pass without new errors.
 - **SC-012**: Browser validation with two simultaneously open Cacablu editors confirms that file, multi-selection, and nested-folder drags create complete independent destination copies, leave the source unchanged, and are removed by one destination Undo.
 - **SC-013**: Every invalid or conflicting cross-editor drop creates zero destination entities, zero source mutations, and zero Undo entries.
+- **SC-014**: Playwright opens two Cacablu pages with independent project handles and proves `Edit > Copy`/`Edit > Paste` preserves the source while `Edit > Cut`/`Edit > Paste` removes the source only after the destination appears.
+- **SC-015**: The same browser regression proves destination Undo removes a copied batch and source Undo restores a completed cut batch.
 
 ## Assumptions
 
@@ -226,6 +239,7 @@ As a user with Phoenix connected to the destination tab, I want pasted content s
 - The supported desktop browser preserves an application-specific clipboard representation during a user-initiated Copy/Paste sequence; a clear error is acceptable when permissions or browser policy prevent it.
 - Bar dependencies are not inferred from free-form scripts; required Pool resources are copied explicitly through Resources.
 - Destination collision behavior follows current Cacablu guarantees: reject atomically rather than overwrite, rename, merge, or auto-shift.
-- Source projects are never modified by cross-tab Paste or Undo.
+- Copy Paste and destination Undo never modify source projects; only a matching acknowledged cross-window Cut may remove source rows, and that removal has its own source-local Undo entry.
 - Cross-editor drag is a copy operation even if both editors opened the same underlying project file; conflicting destination names are rejected normally.
-- Cross-tab Cut/Move and automatic dependency collection remain out of scope.
+- Cross-window Cut completion requires the origin editor and original project session to remain open; when they are unavailable the destination remains a safe independent copy.
+- Automatic dependency collection remains out of scope.

@@ -68,9 +68,9 @@ As an editor, I want clear feedback about which marker owns the snap and the abi
 
 - `Shift` is already held before pointer-down on a resize handle.
 - `Shift` is pressed or released without any subsequent pointer movement.
-- The nearest marker is disabled, has a non-finite time, or lies outside the editable Timeline bounds.
+- The nearest marker is disabled, has a non-finite time, or lies before time zero.
 - Several enabled markers share the same timestamp.
-- The marker is at time zero or at the current project duration boundary.
+- The marker is at time zero or after the configured demo end.
 - Snapping the start edge would meet or cross one affected bar's end edge.
 - Snapping the end edge would meet or cross one affected bar's start edge.
 - A valid endpoint for one selected bar is invalid or overlapping for another selected bar.
@@ -86,7 +86,7 @@ As an editor, I want clear feedback about which marker owns the snap and the abi
 - **FR-001**: Marker snap MUST be available only during an active Timeline bar start-edge or end-edge resize gesture.
 - **FR-002**: Holding `Shift` during an eligible resize MUST enable marker snap, whether `Shift` was held before pointer-down or pressed after the gesture began.
 - **FR-003**: Pressing or releasing `Shift` during an active resize MUST recompute the preview immediately without requiring additional pointer movement.
-- **FR-004**: Cacablu MUST consider only enabled markers with finite times inside the editable Timeline bounds as snap candidates.
+- **FR-004**: Cacablu MUST consider enabled markers with finite, non-negative times as snap candidates, including markers after the configured demo end.
 - **FR-005**: A marker MUST be eligible when its rendered horizontal position is no more than 10 CSS pixels from the pointer-derived endpoint position; this screen-space threshold MUST remain constant across Timeline zoom levels.
 - **FR-006**: When one or more markers are eligible, Cacablu MUST choose the smallest screen-space distance, then the earlier time, then the lower marker id.
 - **FR-007**: A snapped endpoint MUST use the marker's stored time exactly and MUST NOT use a rounded pointer-derived approximation.
@@ -96,7 +96,7 @@ As an editor, I want clear feedback about which marker owns the snap and the abi
 - **FR-011**: The active snap target and snapped edge MUST have a visible indicator that includes a non-color-only cue such as a guide, glyph, or emphasized geometry.
 - **FR-012**: Releasing `Shift` before pointer-up MUST remove the snap target and restore the preview calculated from the current pointer position.
 - **FR-013**: Holding `Shift` with no eligible marker MUST preserve free-resize behavior and MUST NOT jump to a distant marker.
-- **FR-014**: Every snapped proposal MUST pass the existing positive-duration, non-negative-time, Timeline-bound, and same-layer overlap validation before commit.
+- **FR-014**: Every snapped proposal MUST pass positive-duration, non-negative-start, and same-layer overlap validation before commit; the configured demo end MUST NOT act as an upper resize bound.
 - **FR-015**: Multi-bar validation and commit MUST be atomic: if any affected bar is invalid, no affected bar may be persisted.
 - **FR-016**: A successful snapped resize MUST create one Undo transaction containing complete prior snapshots for all affected bars and MUST schedule Phoenix synchronization only after the local transaction commits.
 - **FR-017**: A cancelled gesture, lost pointer capture, invalid release, or vanished target marker MUST leave persisted bar and marker data unchanged.
@@ -108,7 +108,7 @@ As an editor, I want clear feedback about which marker owns the snap and the abi
 
 - **Resize Set**: The one or more selected bars whose corresponding start or end endpoint participates in the active resize gesture.
 - **Pointer-Derived Endpoint**: The unsnapped candidate time calculated from the current pointer position using existing Timeline resize behavior.
-- **Snap Candidate**: An enabled, finite, in-bounds marker whose rendered position is within the snap threshold of the pointer-derived endpoint.
+- **Snap Candidate**: An enabled marker at a finite, non-negative time whose rendered position is within the snap threshold of the pointer-derived endpoint.
 - **Snap Target**: The deterministically selected candidate whose exact stored time is applied to the resize set preview.
 - **Snapped Resize Proposal**: The complete set of proposed bar placements after assigning the snap target time and before atomic validation and persistence.
 - **Snap Indicator**: The temporary visual relationship between the active bar edge and target marker during an eligible resize.

@@ -77,6 +77,12 @@
 - [x] T026 Preserve local current time and interpolation anchors across marker movement.
 - [x] T027 Extend runtime/marker validation to distinguish loop activation seeks from marker-reconciliation updates.
 
+## Phase 8: 2026-08-22 Pre-existing Loop Startup
+
+- [x] T028 Seek to the active loop start and explicitly start playback on the first runtime state of every Phoenix connection.
+- [x] T029 After full project synchronization, restore the loop before repeating its start seek and play command.
+- [x] T030 Add unit coverage for initial connection, replacement sockets, command ordering, and loop-update failure.
+
 ---
 
 ## Dependencies & Execution Order

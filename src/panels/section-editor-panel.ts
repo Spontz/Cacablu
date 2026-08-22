@@ -14,9 +14,11 @@ import { installPoolPathDrop } from '../resources/pool-path-drop';
 import { primePhoenixLogEvents, recordPhoenixLogsAsEvents } from '../phoenix/log-events';
 import { ProjectSectionSyncError, syncProjectBarToPhoenix, type ProjectSectionSyncIssue } from '../services/project-section-sync';
 import { prepareMultiBarTimeEdit } from '../services/multi-bar-time-edit';
+import { getChangedSectionBlendValues } from '../services/section-blend-change';
 import { createContentRenderer } from './base-panel';
 import { CACABLU_CODE_THEME, registerCacabluCodeTheme } from './code-editor-theme';
 import { installSelectionOccurrenceHighlighting } from './selection-occurrence-highlighting';
+import { getOnlySectionTemplate } from './section-template-selection';
 import './monaco-find';
 
 const TEMPLATE_STORAGE_KEY = 'cacablu.sectionEditor.templates';
@@ -428,7 +430,20 @@ export function createSectionEditorPanel(
         recordEditorChange();
       });
       root.addEventListener('keydown', (event) => {
-        if (!isUndoShortcut(event) || editorHistory.length === 0) return;
+        if (!isUndoShortcut(event)) return;
+        if (blendRow.contains(event.target as Node | null)) {
+          event.preventDefault();
+          event.stopPropagation();
+          void undoManager.undo().catch((error: unknown) => {
+            state.addEvent({
+              severity: 'error',
+              source: 'Bar Editor undo',
+              description: error instanceof Error ? error.message : 'Could not undo the blend change.',
+            });
+          });
+          return;
+        }
+        if (editorHistory.length === 0) return;
         event.preventDefault();
         event.stopPropagation();
         undoEditorChange();
@@ -487,7 +502,12 @@ export function createSectionEditorPanel(
         if (nextType) {
           void refreshScriptTemplates(nextType, (templates) => {
             scriptTemplateOptions = mergeScriptTemplateOptions(nextType, templates);
-            refreshScriptTemplateMenu();
+            const onlyTemplate = getOnlySectionTemplate(scriptTemplateOptions);
+            if (onlyTemplate) {
+              loadScriptTemplateOption(onlyTemplate);
+            } else {
+              refreshScriptTemplateMenu();
+            }
           });
         }
       });
@@ -553,6 +573,47 @@ export function createSectionEditorPanel(
       apply.addEventListener('click', () => {
         applyCurrentBarEdits();
       });
+
+      const applyBlendMenuChange = (): void => {
+        const current = getSelectedBar();
+        if (!current || !sessionRef.current) return;
+
+        const previous = takeBarSnapshots([current]);
+        const nextBlend = getChangedSectionBlendValues(previous[0], {
+          srcBlending: srcSelect.value,
+          dstBlending: dstSelect.value,
+          blendingEQ: equationSelect.value,
+        });
+        if (!nextBlend) {
+          currentEditorDraft = captureEditorDraft();
+          return;
+        }
+
+        const next: BarSnapshot[] = [{ ...previous[0], ...nextBlend }];
+        applyBarSnapshots(next);
+        undoManager.push({
+          label: `Edit blend for bar ${current.id}`,
+          undo: async () => {
+            applyBarSnapshots(previous);
+            if (getSelectedBar()?.id === current.id) {
+              srcSelect.value = previous[0].srcBlending;
+              dstSelect.value = previous[0].dstBlending;
+              equationSelect.value = previous[0].blendingEQ;
+              currentEditorDraft = captureEditorDraft();
+            }
+            window.dispatchEvent(new CustomEvent('cacablu:timeline-bars-changed'));
+            await syncBarsToPhoenix([current.id]);
+          },
+        });
+        window.dispatchEvent(new CustomEvent('cacablu:timeline-bars-changed'));
+        void syncBarsToPhoenix([current.id]);
+        currentEditorDraft = captureEditorDraft();
+        state.setResourceSelection({ kind: 'bar', id: current.id });
+      };
+
+      srcSelect.addEventListener('change', applyBlendMenuChange);
+      dstSelect.addEventListener('change', applyBlendMenuChange);
+      equationSelect.addEventListener('change', applyBlendMenuChange);
 
       function applyCurrentBarEdits(): void {
         const current = getSelectedBar();

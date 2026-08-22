@@ -9,6 +9,25 @@ export async function writeSystemClipboardText(text: string): Promise<void> {
 }
 
 export async function writeSystemClipboardFormats(formats: Readonly<Record<string, string>>): Promise<void> {
+  const browserWritableFormats = Object.entries(formats).filter(([type]) => (
+    type === 'text/plain' || type === 'text/html'
+  ));
+  if (
+    browserWritableFormats.length > 1
+    && navigator.clipboard?.write
+    && typeof ClipboardItem !== 'undefined'
+  ) {
+    try {
+      const item = new ClipboardItem(Object.fromEntries(
+        browserWritableFormats.map(([type, value]) => [type, new Blob([value], { type })]),
+      ));
+      await navigator.clipboard.write([item]);
+      return;
+    } catch {
+      // Fall through to the native Copy event route used by keyboard/editor flows.
+    }
+  }
+
   let wroteNativeClipboard = false;
   const handleCopy = (event: ClipboardEvent): void => {
     if (!event.clipboardData) return;

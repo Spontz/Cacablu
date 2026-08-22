@@ -240,3 +240,9 @@ Task: "T027 [US2] Add CSS for selected Resources rows and non-preview Inspector 
 - No task introduces backend calls, local engine messages, direct filesystem reads, or new runtime dependencies.
 - Manual browser validation remains required even when unit tests pass.
 - Spec closed on 2026-05-05 after implementation, lint, tests, build, and dev-server smoke validation. Remaining unchecked tasks require a real project database containing images.
+
+## Dedicated Editor Auto-Open Amendment (2026-08-22)
+
+- [x] T050 Prevent `.cam` and `.glsl` selections from automatically opening the Inspector.
+- [x] T051 Preserve automatic Inspector opening for all other selected file types.
+- [x] T052 Add case-insensitive exact-extension regression coverage.

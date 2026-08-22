@@ -1,6 +1,6 @@
 import type { ProjectDatabase } from '../db/db-schema';
 import type { PhoenixDemoSettingsClient, DemoSettingsResponse } from '../phoenix/demo-settings-client';
-import { buildDemoSettingsPayload, calculateDemoEnd, demoSettingsFromProject } from './demo-settings';
+import { buildDemoSettingsPayload, demoSettingsFromProject } from './demo-settings';
 
 export interface ProjectDemoSettingsSyncProgress {
   phase: 'sections' | 'complete' | 'error';
@@ -28,8 +28,7 @@ export async function syncProjectDemoSettingsToPhoenix(
   throwIfAborted(options.signal);
 
   const draft = demoSettingsFromProject(db);
-  const demoEnd = calculateDemoEnd(db);
-  const payload = buildDemoSettingsPayload(draft, demoEnd);
+  const payload = buildDemoSettingsPayload(draft);
 
   onProgress({
     phase: 'sections',

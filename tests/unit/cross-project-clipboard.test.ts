@@ -121,6 +121,33 @@ describe('cross-project clipboard', () => {
     ]);
   });
 
+  it('round-trips validated cross-window Pool Cut origin metadata', () => {
+    const envelope = createPoolClipboardEnvelope([{
+      kind: 'file',
+      sourceId: 7,
+      name: 'cut.bin',
+      path: '/pool/cut.bin',
+      bytes: 2,
+      type: 'application/octet-stream',
+      data: new Uint8Array([4, 2]),
+      format: 'binary',
+      enabled: true,
+    }], {
+      sourceEditorId: 'editor-a',
+      token: 'one-time-token',
+    });
+
+    expect(decodeClipboardEnvelope(JSON.stringify(envelope))).toEqual(envelope);
+    expect(() => decodeClipboardEnvelope(JSON.stringify({
+      ...envelope,
+      cutTransfer: { sourceEditorId: '', token: 'token' },
+    }))).toThrow(/source editor id/i);
+    expect(() => decodeClipboardEnvelope(JSON.stringify({
+      ...envelope,
+      cutTransfer: { sourceEditorId: 'editor-a', token: 12 },
+    }))).toThrow(/cut token/i);
+  });
+
   it('rejects unsupported versions and malformed payloads', () => {
     expect(() => decodeClipboardEnvelope(JSON.stringify({
       app: 'cacablu',

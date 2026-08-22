@@ -38,6 +38,10 @@ As a user, I want Cacablu to show the current Phoenix time so that the timeline 
 7. **Given** Phoenix is already playing inside or outside an active marker loop,
    **When** the user repositions a marker, **Then** Cacablu may publish adjusted
    loop bounds but MUST NOT send a seek or reset Phoenix's current playback time.
+8. **Given** Cacablu has an active marker loop while Phoenix is not running,
+   **When** Phoenix launches and its runtime connection becomes available,
+   **Then** Phoenix starts at the loop's start time and continues playing within
+   the restored loop instead of starting the demo at time zero.
 
 ---
 
@@ -112,6 +116,10 @@ As a user, I want Cacablu to show whether Phoenix is connected so that I underst
 - **FR-020**: Marker movement and the resulting active-loop reconciliation MUST
   NOT emit `runtime.seek`; Phoenix playback MUST continue from its naturally
   progressing current time.
+- **FR-021**: On the first runtime state of every Phoenix connection, an active
+  Cacablu loop MUST trigger an immediate seek to its start and explicit playback;
+  after full project synchronization, Cacablu MUST apply the loop before repeating
+  `seek(startTime)` and `runtime.play` in that order.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -137,6 +145,9 @@ As a user, I want Cacablu to show whether Phoenix is connected so that I underst
   current time outside the active loop.
 - **SC-010**: Runtime-message capture during marker drag and commit contains no
   seek command and shows uninterrupted Phoenix time progression.
+- **SC-011**: Automated command-order coverage proves that launching or
+  reconnecting Phoenix with a pre-existing loop emits `seek(loop.start)` and
+  `runtime.play`, and that full restoration applies the loop before both commands.
 
 ## Assumptions
 

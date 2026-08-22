@@ -58,6 +58,24 @@ export async function syncImportedResourceFileToPhoenix(
     throw new Error(writeResult.message ?? `Phoenix could not replace ${path}.`);
   }
 
+  const barSync = await syncReferencedResourceBarsToPhoenix(
+    db,
+    referencedBarIds,
+    sectionClient,
+    state,
+    `Could not update a referenced section after importing ${file.name}.`,
+  );
+
+  return { written: true, ...barSync };
+}
+
+export async function syncReferencedResourceBarsToPhoenix(
+  db: Pick<ProjectDatabase, 'bars'>,
+  referencedBarIds: number[],
+  sectionClient: Pick<PhoenixSectionClient, 'replaceOne'>,
+  state: AppState,
+  failureMessage = 'Could not update a section after changing its referenced resource.',
+): Promise<Pick<ImportedResourceSyncResult, 'syncedBarIds' | 'failedBarIds'>> {
   const syncedBarIds: number[] = [];
   const failedBarIds: number[] = [];
   for (const barId of [...new Set(referencedBarIds)]) {
@@ -93,10 +111,10 @@ export async function syncImportedResourceFileToPhoenix(
         subjectId: String(barId),
         description: error instanceof Error
           ? error.message
-          : `Could not update section ${barId} after importing ${file.name}.`,
+          : `${failureMessage} Section ${barId}.`,
       });
     }
   }
 
-  return { written: true, syncedBarIds, failedBarIds };
+  return { syncedBarIds, failedBarIds };
 }

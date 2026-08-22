@@ -55,9 +55,26 @@
 - [x] T033 Ensure system-clipboard paste reuses the local snapshot for same-project copies so same-folder numbering is applied consistently.
 - [x] T034 Add unit coverage for numbered copies and browser coverage for consecutive Pool drag/drop gestures.
 
+## Cross-Window Edit-Menu Copy/Cut/Paste
+
+- [x] T035 Publish rich recursive Pool payloads from both Edit-menu Copy and Cut.
+- [x] T036 Add destination-first Cut acknowledgement and token-scoped source consumption with independent Undo.
+- [x] T037 Add codec unit coverage for Cut metadata.
+- [x] T038 Add Playwright cases with two independent project windows for menu Copy/Paste and menu Cut/Paste.
+- [x] T039 Run amended typecheck, lint, focused unit, and browser validations.
+
 ## Latest Validation
 
 - `npm run typecheck`: passed.
 - Focused drag-origin, cross-project clipboard, and resource-tree tests: 9 passed.
 - `npm run build`: passed with pre-existing non-blocking bundle warnings.
+- `npm run test:cross-window-pool-clipboard`: passed for Edit-menu Copy/Paste,
+  Cut/Paste, source/destination ordering, and independent Undo across two pages.
+- Full unit suite: 42 files and 255 tests passed.
 - Two-window cross-editor drag regression: pending (T026).
+
+## Docking Compatibility Amendment (2026-08-22)
+
+- [x] T040 Filter File System dragenter, dragover, dragleave, and drop handling by supported Pool/file transfer types.
+- [x] T041 Preserve Dockview edge-drop handling when expanded resource rows cover the complete panel.
+- [x] T042 Add regression coverage for Pool, external-file, Dockview, and unrelated data-transfer types.

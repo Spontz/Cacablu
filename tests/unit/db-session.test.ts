@@ -45,6 +45,27 @@ class MemoryFileHandle {
 }
 
 describe('DbSession saving', () => {
+  it('persists the manually configured demo end in endTime', async () => {
+    const memoryHandle = new MemoryFileHandle(await createLegacyProjectBytes());
+    let session = await openDbSession(memoryHandle as unknown as FileSystemFileHandle);
+
+    session.updateDemoSettings({
+      demoName: 'Manual duration',
+      demoEnd: 123.456,
+      loop: true,
+      sound: false,
+      debugGrid: true,
+      logDetail: 2,
+    });
+    expect(session.data.variables.get('endTime')).toBe('123.456');
+    await session.save();
+    session.close();
+
+    session = await openDbSession(memoryHandle as unknown as FileSystemFileHandle);
+    expect(session.data.variables.get('endTime')).toBe('123.456');
+    session.close();
+  });
+
   it('does not rewrite an unchanged database on consecutive saves', async () => {
     const memoryHandle = new MemoryFileHandle(await createLegacyProjectBytes());
     const handle = memoryHandle as unknown as FileSystemFileHandle;

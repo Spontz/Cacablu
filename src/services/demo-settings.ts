@@ -3,6 +3,7 @@ import { LOG_DETAIL_OPTIONS, type DemoSettings, type LogDetail } from '../phoeni
 
 export interface DemoSettingsDraft {
   demoName: string;
+  demoEnd: number;
   loop: boolean;
   sound: boolean;
   debugGrid: boolean;
@@ -14,10 +15,17 @@ export interface DemoSettingsValidationError {
   message: string;
 }
 
-export function demoSettingsFromProject(db: Pick<ProjectDatabase, 'variables'> | null): DemoSettingsDraft {
+export function demoSettingsFromProject(
+  db: (Pick<ProjectDatabase, 'variables'> & Partial<Pick<ProjectDatabase, 'bars'>>) | null,
+): DemoSettingsDraft {
   const variables = db?.variables ?? new Map<string, string>();
+  const rawDemoEnd = variables.get('endTime')?.trim() ?? '';
+  const storedDemoEnd = rawDemoEnd === '' ? Number.NaN : Number(rawDemoEnd);
   return {
     demoName: readString(variables, ['demoName', 'demo_name'], 'Phoenix demo engine'),
+    demoEnd: Number.isFinite(storedDemoEnd) && storedDemoEnd >= 0
+      ? storedDemoEnd
+      : calculateDemoEnd(db?.bars ? { bars: db.bars } : null),
     loop: readBoolean(variables, ['demoLoop', 'loop'], true),
     sound: readBoolean(variables, ['demoSound', 'sound'], true),
     debugGrid: readBoolean(variables, ['debugEnableGrid'], true),
@@ -32,24 +40,24 @@ export function calculateDemoEnd(db: Pick<ProjectDatabase, 'bars'> | null): numb
   ), 0);
 }
 
-export function buildDemoSettingsPayload(draft: DemoSettingsDraft, demoEnd: number): DemoSettings {
+export function buildDemoSettingsPayload(draft: DemoSettingsDraft): DemoSettings {
   return {
     demoName: draft.demoName.trim(),
     loop: draft.loop,
     sound: draft.sound,
     debugFloor: draft.debugGrid,
     logDetail: draft.logDetail,
-    demoEnd,
+    demoEnd: draft.demoEnd,
   };
 }
 
-export function validateDemoSettingsDraft(draft: DemoSettingsDraft, demoEnd: number): DemoSettingsValidationError[] {
+export function validateDemoSettingsDraft(draft: DemoSettingsDraft): DemoSettingsValidationError[] {
   const errors: DemoSettingsValidationError[] = [];
   if (draft.demoName.trim().length === 0) {
     errors.push({ path: 'demoName', message: 'Demo title is required.' });
   }
-  if (!Number.isFinite(demoEnd) || demoEnd < 0) {
-    errors.push({ path: 'demoEnd', message: 'Demo end could not be calculated from the timeline.' });
+  if (!Number.isFinite(draft.demoEnd) || draft.demoEnd < 0) {
+    errors.push({ path: 'demoEnd', message: 'Demo end must be a finite time greater than or equal to 0.' });
   }
   if (!LOG_DETAIL_OPTIONS.some((option) => option.value === draft.logDetail)) {
     errors.push({ path: 'logDetail', message: 'Log detail is not supported.' });

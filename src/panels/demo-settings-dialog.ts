@@ -6,7 +6,6 @@ import type { AppState } from '../state/app-state';
 import { LOG_DETAIL_OPTIONS, createPhoenixDemoSettingsClient, type LogDetail } from '../phoenix/demo-settings-client';
 import {
   buildDemoSettingsPayload,
-  calculateDemoEnd,
   cloneDemoSettingsDraft,
   demoSettingsFromProject,
   validateDemoSettingsDraft,
@@ -29,9 +28,8 @@ export function createDemoSettingsPanel(
       const draft = demoSettingsFromProject(sessionRef.current?.data ?? null);
       renderDemoSettingsContent(element, {
         initialDraft: draft,
-        getDemoEnd: () => calculateDemoEnd(sessionRef.current?.data ?? null),
         hasProject: () => Boolean(sessionRef.current),
-        async onApply(nextDraft, demoEnd) {
+        async onApply(nextDraft) {
           const session = sessionRef.current;
           if (!session) {
             const message = 'Load a project before applying demo settings.';
@@ -41,6 +39,7 @@ export function createDemoSettingsPanel(
 
           session.updateDemoSettings(nextDraft);
           dbState.setDirty();
+          window.dispatchEvent(new CustomEvent('cacablu:demo-settings-changed'));
 
           if (state.getSnapshot().connectionStatus !== 'connected') {
             state.addEvent({
@@ -51,7 +50,7 @@ export function createDemoSettingsPanel(
             return;
           }
 
-          const result = await phoenixDemoSettings.putSettings(buildDemoSettingsPayload(nextDraft, demoEnd));
+          const result = await phoenixDemoSettings.putSettings(buildDemoSettingsPayload(nextDraft));
           for (const warning of result.warnings) {
             state.addEvent({ severity: 'warning', source: 'Demo Settings', description: warning.message });
           }
@@ -75,14 +74,13 @@ export function createDemoSettingsPanel(
 
 interface DemoSettingsContentOptions {
   initialDraft: DemoSettingsDraft;
-  getDemoEnd(): number;
   hasProject(): boolean;
-  onApply(draft: DemoSettingsDraft, demoEnd: number): Promise<void>;
+  onApply(draft: DemoSettingsDraft): Promise<void>;
   onCancel(): void;
 }
 
 function renderDemoSettingsContent(host: HTMLElement, options: DemoSettingsContentOptions): void {
-  let draft = cloneDemoSettingsDraft(options.initialDraft);
+  const draft = cloneDemoSettingsDraft(options.initialDraft);
   host.replaceChildren();
 
   const form = document.createElement('div');
@@ -100,8 +98,7 @@ function renderDemoSettingsContent(host: HTMLElement, options: DemoSettingsConte
     String(draft.logDetail),
     (value) => { draft.logDetail = Number.parseInt(value, 10) as LogDetail; },
   );
-  const demoEnd = document.createElement('output');
-  demoEnd.className = 'demo-settings-dialog__output';
+  const demoEnd = createNumberInput(draft.demoEnd, (value) => { draft.demoEnd = value; });
 
   fields.append(
     labeled('Title', title, 'demoName'),
@@ -128,17 +125,13 @@ function renderDemoSettingsContent(host: HTMLElement, options: DemoSettingsConte
   footer.append(cancel, ok);
 
   function refreshDerivedState(): void {
-    const value = options.getDemoEnd();
-    demoEnd.value = formatTime(value);
-    demoEnd.textContent = `${formatTime(value)}s`;
     ok.disabled = !options.hasProject();
   }
 
   cancel.addEventListener('click', options.onCancel);
   ok.addEventListener('click', async () => {
     clearErrors(form, errorBox);
-    const nextDemoEnd = options.getDemoEnd();
-    const errors = validateDemoSettingsDraft(draft, nextDemoEnd);
+    const errors = validateDemoSettingsDraft(draft);
     if (errors.length > 0) {
       showErrors(form, errorBox, errors);
       return;
@@ -147,7 +140,7 @@ function renderDemoSettingsContent(host: HTMLElement, options: DemoSettingsConte
     ok.disabled = true;
     cancel.disabled = true;
     try {
-      await options.onApply(cloneDemoSettingsDraft(draft), nextDemoEnd);
+      await options.onApply(cloneDemoSettingsDraft(draft));
       options.onCancel();
     } catch (error) {
       errorBox.hidden = false;
@@ -189,6 +182,19 @@ function createTextInput(value: string, onChange: (value: string) => void): HTML
   input.type = 'text';
   input.value = value;
   input.addEventListener('input', () => onChange(input.value));
+  return input;
+}
+
+function createNumberInput(value: number, onChange: (value: number) => void): HTMLInputElement {
+  const input = document.createElement('input');
+  input.className = 'graphics-dialog__control';
+  input.type = 'number';
+  input.min = '0';
+  input.step = '0.001';
+  input.value = formatTime(value);
+  input.addEventListener('input', () => {
+    onChange(input.value.trim() === '' ? Number.NaN : input.valueAsNumber);
+  });
   return input;
 }
 

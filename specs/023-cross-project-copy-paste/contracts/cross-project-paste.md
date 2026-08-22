@@ -19,6 +19,17 @@ The value is UTF-8 JSON matching `CacabluClipboardEnvelope`.
 
 Plain text alone MUST NOT be interpreted as structured project data.
 
+### Cross-window Pool Cut acknowledgement
+
+- Cut uses the same self-contained system-clipboard Pool payload as Copy and
+  adds a bounded origin-editor id and one-time token.
+- The destination inserts destination-owned copies atomically before sending
+  the token through a same-origin `BroadcastChannel` acknowledgement.
+- Only the live origin holding that exact pending token may delete the source
+  batch. Failed Paste sends no acknowledgement; a missing origin leaves the
+  destination as an independent copy.
+- Source deletion and destination insertion have independent Undo entries.
+
 ## Cross-Editor Drag Contract
 
 - A Pool drag publishes a versioned Cacablu Pool envelope through `DataTransfer`
@@ -71,4 +82,6 @@ Existing scoped asset deletion removes destination files/directories in safe rev
 
 - Disconnected: skip requests and keep local commit.
 - Connected request failure: keep local commit and report destination ids/paths.
-- No source project operation is sent to Phoenix.
+- Copy and cross-editor drag send no source project operation to Phoenix.
+- A completed cross-window Cut reconciles source deletions through the source
+  editor's existing scoped asset operations after its local deletion commits.

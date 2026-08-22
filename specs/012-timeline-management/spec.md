@@ -60,6 +60,7 @@ As a user, I want to select a bar on the Timeline and edit its section script an
 16. **Given** templates were cached earlier in the current tab session, **When** their GitHub requests fail or the browser is offline, **Then** Bar Editor offers the cached templates for that bar type without requiring a repository-bundled fallback.
 17. **Given** the user changes any combination of script, text, numeric, template, or blend fields and optionally applies those edits, **When** `Ctrl/Cmd+Z` is pressed without selecting another bar, **Then** Bar Editor restores each prior draft state in reverse order across field boundaries and Apply does not erase that history.
 18. **Given** Bar Editor has session Undo history for one bar, **When** the user selects a different bar, **Then** the previous editor session and its local draft history are discarded and Undo cannot leak values into the newly selected bar.
+19. **Given** the user selects a bar type whose resolved Script Template menu contains exactly one option, **When** template resolution completes, **Then** Bar Editor immediately loads that template without requiring the user to open the template menu and select it.
 
 ---
 
@@ -86,7 +87,11 @@ As a user, I want to create, move, resize, change layer, and delete bars from th
 11. **Given** the user starts dragging an unselected bar, **When** the gesture begins, **Then** that bar becomes the active Bar Editor selection and its Start Time and End Time fields update live during the drag and after commit.
 12. **Given** the pointer is near a bar's start or end edge, **When** the user drags that edge, **Then** Cacablu resizes that endpoint, previews the matching Bar Editor times, validates duration and overlap, and commits one undoable edit on release.
 13. **Given** a completed drag leaves bars selected, **When** the user clicks empty Timeline space, **Then** the selection clears normally and is not trapped by pointer-capture state.
-14. **Given** a bar label is visible, **When** the user drags or clicks across its text, **Then** browser text selection does not start and the intended Timeline gesture retains control.
+14. **Given** any non-editable text is visible in Timeline, **When** the user drags or clicks across it, **Then** browser text selection does not start and the intended Timeline gesture retains control.
+15. **Given** one or more sections are selected, **When** the user moves them horizontally beyond the configured demo end, **Then** Timeline previews and commits their full ranges without applying an upper time clamp.
+16. **Given** a section edge is being resized, **When** its endpoint passes the configured demo end, **Then** Timeline permits the edit while retaining positive-duration, non-negative-start, and same-layer overlap validation.
+17. **Given** sections extend beyond the configured demo end, **When** Timeline renders, **Then** its editable horizontal surface includes the complete section content plus the normal trailing workspace.
+18. **Given** a marker remains selected internally and one or more sections are currently selected, **When** the user presses `Delete`/`Supr` or invokes Edit > Delete, **Then** Cacablu deletes the selected sections and leaves the marker intact.
 
 ---
 
@@ -218,7 +223,7 @@ As a user, I want unused timeline rows to behave as available layers so that I c
 - **FR-045**: Pointer-down on a draggable bar MUST select it for Bar Editor unless Shift is being used to toggle an existing selection; a no-movement Shift gesture MUST remain a selection toggle rather than a drag.
 - **FR-046**: During bar move, group move, and resize previews, Bar Editor MUST update visible aggregate Start Time and End Time values without persisting the preview before pointer release.
 - **FR-047**: Bars MUST expose start/end pointer resize zones that preserve positive duration, prevent same-layer overlap, commit through the project session, create Undo history, and schedule the existing deferred Phoenix section sync.
-- **FR-048**: Timeline bar and label text MUST be non-selectable by browser text-selection gestures.
+- **FR-048**: All non-editable text rendered inside Timeline MUST be non-selectable by browser text-selection gestures.
 - **FR-049**: Enter in a Bar Editor single-line input MUST invoke the same Apply operation as the primary form button; plain Enter inside Monaco MUST retain newline editing behavior, while `Ctrl/Cmd+Enter` MAY remain an explicit Apply shortcut.
 - **FR-050**: Applying a section while its selection and project session remain unchanged MUST NOT recreate or reload the Monaco editor or unrelated text editors.
 - **FR-051**: Bar Editor MUST attempt the canonical remote raw template path for `<barType>/<barType>.template` and MAY merge additional templates discovered through the GitHub contents API.
@@ -230,6 +235,9 @@ As a user, I want unused timeline rows to behave as available layers so that I c
 - **FR-057**: After successfully downloading remote template metadata and content from `Spontz/Phoenix/Launcher/CodeTemplates`, Bar Editor MUST cache the successful result in browser `sessionStorage`, keyed so templates can be recovered for the requested bar type without collisions.
 - **FR-058**: If GitHub directory discovery, template discovery, or template-content retrieval fails, Bar Editor MUST use valid remote templates cached for that bar type in the current browser tab session; a successful fresh response MUST replace the corresponding cached value.
 - **FR-059**: Missing, malformed, stale, or inaccessible `sessionStorage` data MUST NOT prevent fresh remote template loading or normal Bar Editor use, and remote template cache entries MUST NOT be treated as user-saved templates or persist beyond the browser session.
+- **FR-060**: Horizontal single-bar moves, multi-bar moves, and edge resizes MUST NOT use configured project `endTime` as an upper editing bound; Timeline MUST size its horizontal editing surface from the greater of configured duration and actual content extent, plus its normal trailing workspace.
+- **FR-061**: After a user changes Bar Type, Bar Editor MUST immediately load the resolved Script Template when exactly one local/remote option exists; zero or multiple options MUST preserve the normal template-menu workflow.
+- **FR-062**: A current single- or multi-section selection MUST take precedence over any stale marker selection for `Delete`/`Backspace` and Edit > Delete; marker deletion MUST only run when no Timeline section is selected.
 
 ### Key Entities *(include if feature involves data)*
 

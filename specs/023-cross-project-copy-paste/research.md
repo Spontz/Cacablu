@@ -18,7 +18,7 @@ Use a versioned Cacablu JSON envelope in:
 - `text/html` with a Cacablu marker and base64-encoded envelope as a robust cross-tab fallback.
 - `text/plain` for human/editor fallback (`/pool/...` paths for Pool payloads and a bar summary for Timeline payloads).
 
-The destination never depends on a source session object, BroadcastChannel, or tab lifetime.
+The destination never depends on a source session object, acknowledgement channel, or tab lifetime to decode and commit its copy. Cross-window Cut adds a post-commit `BroadcastChannel` acknowledgement only so a still-live matching origin can consume its pending Cut; losing that acknowledgement leaves a safe copy at both ends rather than risking source data loss.
 
 ### Strict decode before allocation
 
@@ -43,14 +43,14 @@ A simple empty-lane click selects the numeric layer and updates current time. Ru
 
 Pasted bars are not shifted to find space. Any destination overlap or invalid computed coordinate rejects the batch. Pool sibling conflicts retain existing case-insensitive atomic rejection.
 
-### Copy-only between projects
+### Destination-first Cut between open projects
 
-Cross-tab payloads are immutable copy snapshots. Same-session Cut remains internal because safe cross-tab move would require distributed commit and source-tab lifetime guarantees.
+Every cross-tab Pool payload remains an immutable self-contained snapshot. Copy stops after destination commit. Cut also carries an origin-editor id and one-time token: after destination commit, the destination broadcasts that token and the live matching origin deletes its pending roots as a separate undoable local transaction. Destination failure sends no acknowledgement; origin loss or deletion failure leaves duplication, never data loss. This is intentionally not presented as an atomic distributed transaction.
 
 ## Alternatives Rejected
 
 - **Only in-memory clipboard**: cannot cross tabs and fails after source closure.
-- **BroadcastChannel/localStorage only**: not the system clipboard and unreliable for independent local-file origins/lifetime.
+- **BroadcastChannel/localStorage as the content transport**: not the system clipboard and unreliable for independent local-file origins/lifetime. BroadcastChannel is used only for the optional post-commit Cut acknowledgement.
 - **Opaque text-only JSON**: breaks normalized path paste into editors.
 - **Automatic bar dependency scanning**: scripts are free-form and dependency inference would be incomplete.
 - **Preserve source database ids**: conflicts with destination ownership.

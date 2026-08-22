@@ -3,7 +3,9 @@
 **Feature Branch**: `015-demo-settings-config`  
 **Created**: 2026-07-05  
 **Status**: Draft  
-**Input**: User description: "Ventana Edit / Demo settings para configurar nombre de demo, loop, sonido, debug grid y log detail. Cacablu calcula demo_end desde las barras y Phoenix crea data/config/control.spo."
+**Input**: User description: "Ventana Edit / Demo settings para configurar nombre de demo, final manual, loop, sonido, debug grid y log detail. Phoenix crea data/config/control.spo."
+
+**Amended**: 2026-08-22 — `demoEnd` becomes an editable persisted project setting and no longer limits section editing.
 
 ## Runtime Context *(mandatory)*
 
@@ -25,7 +27,7 @@ As a user, I want to open Demo Settings from the Edit menu so that project-level
 
 1. **Given** Cacablu is open, **When** the user selects `Edit > Demo Settings`, **Then** Cacablu opens a floating Demo Settings panel.
 2. **Given** the panel is open, **When** the user opens it again from the menu, **Then** Cacablu focuses the existing panel instead of opening a duplicate.
-3. **Given** no project is loaded, **When** the panel opens, **Then** Cacablu shows editable defaults and disables apply actions that require a project-derived `demo_end`.
+3. **Given** no project is loaded, **When** the panel opens, **Then** Cacablu shows editable defaults and disables persistence because there is no project session.
 
 ---
 
@@ -43,17 +45,18 @@ As a user, I want to edit the demo title, loop, sound, debug grid, and log detai
 
 ---
 
-### User Story 3 - Calculate Demo End From Bars (Priority: P1)
+### User Story 3 - Edit And Persist Demo End (Priority: P1)
 
-As a user, I want `demo_end` to be calculated from the timeline so that Phoenix renders the full demo.
+As a user, I want to edit `demo_end` explicitly so that playback/export duration is independent from the section layout.
 
-**Independent Test**: Load a project whose latest bar ends at `120`, apply Demo Settings, and verify Cacablu sends `demoEnd: 120`.
+**Independent Test**: Set Demo end to `120`, apply and reopen Demo Settings, and verify both the project DB and Phoenix payload retain `120` even if a section ends later.
 
 **Acceptance Scenarios**:
 
-1. **Given** a loaded project has bars, **When** Cacablu builds the Demo Settings payload, **Then** `demoEnd` equals the maximum bar end time.
-2. **Given** a loaded project has no bars, **When** Cacablu builds the payload, **Then** `demoEnd` equals `0`.
-3. **Given** a bar changes after Demo Settings is opened, **When** the user applies settings, **Then** Cacablu uses the current timeline value, not a stale value.
+1. **Given** Demo Settings is open, **When** the user enters a finite time greater than or equal to zero, **Then** Cacablu accepts it as the configured `demoEnd`.
+2. **Given** the user applies Demo Settings, **When** the update succeeds locally, **Then** Cacablu persists the exact value in project variable `endTime` and includes it in the Phoenix payload.
+3. **Given** a section ends after the configured `demoEnd`, **When** settings are applied or reopened, **Then** Cacablu preserves the manual value and does not move, clip, or delete that section.
+4. **Given** a legacy project has no valid `endTime`, **When** Demo Settings opens, **Then** Cacablu initializes the field from the latest valid section end, or zero when there are no sections.
 
 ---
 
@@ -91,18 +94,19 @@ As a user, I want applying Demo Settings to update Phoenix and create `control.s
 - **FR-006a**: When Cacablu sends Demo Settings to Phoenix, it MUST map the DB `grid` value to the Phoenix API field `debugFloor`.
 - **FR-007**: The panel MUST contain a Log detail popup with values `0 None`, `1 Essential`, `2 Normal`, and `3 Verbose`.
 - **FR-008**: Cacablu MUST NOT expose or write `log_detail 4`.
-- **FR-009**: Cacablu MUST calculate `demoEnd` from the maximum end time of all timeline bars at apply time.
+- **FR-009**: Cacablu MUST expose `demoEnd` as an editable finite number greater than or equal to zero and persist it as project variable `endTime`.
+- **FR-009a**: The configured `demoEnd` MUST remain independent from section extent; sections MAY start or end after it without changing the configured value.
 - **FR-010**: Cacablu MUST send `demoStart` as Phoenix's fixed `0.0` value only through the Phoenix contract if the endpoint requires it; otherwise Phoenix derives it.
 - **FR-011**: Cacablu MUST send demo settings to Phoenix through the editor API and MUST NOT write Phoenix `data/config/control.spo` directly.
 - **FR-012**: Cacablu MUST route validation, connection, and Phoenix response errors to Events and MUST NOT use blocking alerts.
 - **FR-013**: Cacablu MUST avoid triggering full project sync when applying Demo Settings.
-- **FR-014**: Cacablu MUST keep applying disabled or safely rejected when no project is loaded and `demoEnd` cannot be derived.
+- **FR-014**: Cacablu MUST keep applying disabled or safely rejected when no project is loaded because there is no destination project session.
 - **FR-015**: Cacablu SHOULD initialize the panel from Phoenix settings when Phoenix is connected, falling back to project defaults or built-in defaults when disconnected.
 
 ### Key Entities
 
 - **Demo Settings Panel**: Floating panel opened from the Edit menu.
 - **Demo Settings Draft**: Editable browser state for title, loop, sound, debug grid, and log detail.
-- **Timeline Demo End**: Maximum bar end time calculated from the loaded project at apply time.
+- **Configured Demo End**: Manually editable project setting stored as `endTime`; it controls demo duration but is not an editing bound.
 - **Demo Settings Payload**: Network payload sent from Cacablu to Phoenix.
 - **Log Detail Option**: User-facing label mapped to Phoenix `LogLevel` values `0..3`.

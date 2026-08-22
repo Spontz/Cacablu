@@ -28,6 +28,10 @@ import {
   isValidTimelineResizePlacementSet,
   resolveTimelineMarkerSnap,
 } from '../services/timeline-marker-snap';
+import {
+  canDeleteSelectedTimelineMarker,
+  hasSelectedTimelineBars,
+} from '../services/timeline-marker-selection';
 import type { BarClipboardPayload } from '../services/cross-project-clipboard';
 import {
   assertPastedBarsUnchanged,
@@ -245,19 +249,29 @@ export function createTimelinePanel(
   }
 
   function getProjectDuration(db: { variables: Map<string, string>; bars: DbBar[]; markers: DbMarker[] }): number {
-    const variableDuration = parseFloat(db.variables.get('endTime') ?? '');
+    const rawDuration = db.variables.get('endTime')?.trim() ?? '';
+    const variableDuration = rawDuration === '' ? Number.NaN : Number(rawDuration);
+    if (Number.isFinite(variableDuration) && variableDuration >= 0) return variableDuration;
     const barDuration = db.bars.reduce((max, bar) => (
       Number.isFinite(bar.endTime) && bar.endTime > max ? bar.endTime : max
     ), 0);
     const markerDuration = db.markers.reduce((max, marker) => (
       Number.isFinite(marker.time) && marker.time > max ? marker.time : max
     ), 0);
-    const duration = Math.max(
-      Number.isFinite(variableDuration) ? variableDuration : 0,
-      barDuration,
-      markerDuration,
-    );
+    const duration = Math.max(barDuration, markerDuration);
     return duration > 0 ? duration : 30;
+  }
+
+  function getTimelineContentEnd(): number {
+    const db = sessionRef.current?.data;
+    if (!db) return state.transport.duration;
+    const barEnd = db.bars.reduce((max, bar) => (
+      Number.isFinite(bar.endTime) && bar.endTime > max ? bar.endTime : max
+    ), 0);
+    const markerEnd = db.markers.reduce((max, marker) => (
+      Number.isFinite(marker.time) && marker.time > max ? marker.time : max
+    ), 0);
+    return Math.max(state.transport.duration, barEnd, markerEnd);
   }
 
   function formatTime(value: number): string {
@@ -664,8 +678,10 @@ export function createTimelinePanel(
 
   function deleteSelectedMarker(): boolean {
     const session = sessionRef.current;
-    if (!session || selectedMarkerId === null) return false;
-    const deletedMarker = session.deleteTimelineMarker(selectedMarkerId);
+    const selection = appState.getSnapshot().resourceSelection;
+    const markerId = selectedMarkerId;
+    if (!session || !canDeleteSelectedTimelineMarker(markerId, selection) || markerId === null) return false;
+    const deletedMarker = session.deleteTimelineMarker(markerId);
     dbState.setDirty();
     selectedMarkerId = null;
     undoManager.push({
@@ -1193,7 +1209,7 @@ export function createTimelinePanel(
       const previousScrollTop = previousViewport?.scrollTop ?? lastViewportScrollTop;
       const viewportWidth = previousViewport?.clientWidth ?? element.clientWidth;
       const playheadLeft = state.transport.currentTime * effectivePixelsPerSecond;
-      const contentWidth = state.transport.duration * effectivePixelsPerSecond;
+      const contentWidth = getTimelineContentEnd() * effectivePixelsPerSecond;
       const timelineWidth = Math.max(
         contentWidth + viewportWidth * TIMELINE_HORIZONTAL_TAIL_VIEWPORTS,
         viewportWidth,
@@ -1495,6 +1511,9 @@ export function createTimelinePanel(
       state.transport.loop = snapshot.activeLoop
         ? { start: snapshot.activeLoop.startTime, end: snapshot.activeLoop.endTime }
         : null;
+      if (selectedMarkerId !== null && hasSelectedTimelineBars(snapshot.resourceSelection)) {
+        selectedMarkerId = null;
+      }
       if (snapshot.connectionStatus !== 'connected' && state.transport.isPlaying) {
         state.transport.isPlaying = false;
         runtimeAnchorTime = state.transport.currentTime;
@@ -1610,6 +1629,10 @@ export function createTimelinePanel(
 
       const bar = findBar(barId);
       if (!bar) return;
+
+      // A marker can remain selected internally after an earlier interaction.
+      // Once a bar owns the selection, it must also own the Delete shortcut.
+      selectedMarkerId = null;
 
       const resizeEdge = interactionTarget?.closest<HTMLElement>('[data-resize-edge]')?.dataset.resizeEdge;
       if (resizeEdge === 'start' || resizeEdge === 'end') {
@@ -1798,9 +1821,6 @@ export function createTimelinePanel(
         ? dragState.originStart
         : dragState.originStart + deltaX / effectivePixelsPerSecond;
       nextStart = Math.max(0, nextStart);
-      if (state.transport.duration > 0) {
-        nextStart = Math.min(nextStart, Math.max(0, state.transport.duration - dragState.duration));
-      }
       const nextEnd = nextStart + dragState.duration;
 
       if (wouldOverlap(dragState.barId, targetLayer, nextStart, nextEnd)) {
@@ -1840,9 +1860,7 @@ export function createTimelinePanel(
       const minimumDuration = 1 / effectivePixelsPerSecond;
       const pointerEndpoint = (resizeState.edge === 'start' ? resizeState.originStart : resizeState.originEnd)
         + deltaX / effectivePixelsPerSecond;
-      const maxTimelineTime = state.transport.duration > 0
-        ? state.transport.duration
-        : Number.POSITIVE_INFINITY;
+      const maxTimelineTime = Number.POSITIVE_INFINITY;
       const snapTarget = snapEnabled
         ? resolveTimelineMarkerSnap(
           sessionRef.current?.data.markers ?? [],
@@ -1861,7 +1879,6 @@ export function createTimelinePanel(
       } else {
         const earliestEnd = Math.max(...resizeState.originals.map((bar) => bar.startTime + minimumDuration));
         endpoint = snapTarget?.time ?? Math.max(pointerEndpoint, earliestEnd);
-        if (state.transport.duration > 0) endpoint = Math.min(endpoint, state.transport.duration);
       }
 
       const nextPlacements = buildTimelineEdgeResizePlacements(resizeState.originals, resizeState.edge, endpoint);
@@ -1908,12 +1925,8 @@ export function createTimelinePanel(
       if (event.shiftKey) groupDragState.lockTime = true;
       const layerDelta = targetLayer - groupDragState.originPointerLayer;
       const minStart = Math.min(...groupDragState.originals.map((bar) => bar.startTime));
-      const maxEnd = Math.max(...groupDragState.originals.map((bar) => bar.endTime));
       let timeDelta = groupDragState.lockTime ? 0 : deltaX / effectivePixelsPerSecond;
       timeDelta = Math.max(timeDelta, -minStart);
-      if (state.transport.duration > 0) {
-        timeDelta = Math.min(timeDelta, Math.max(0, state.transport.duration - maxEnd));
-      }
 
       const nextBars = groupDragState.originals.map((bar) => ({
         id: bar.id,
@@ -2268,6 +2281,12 @@ export function createTimelinePanel(
     };
     window.addEventListener('cacablu:timeline-bars-changed', handleBarsChanged);
 
+    const handleDemoSettingsChanged = (): void => {
+      loadFromDb({ preserveTransport: true });
+      render(true);
+    };
+    window.addEventListener('cacablu:demo-settings-changed', handleDemoSettingsChanged);
+
     const handleTimelineClipboardPaste = (event: Event): void => {
       const detail = event instanceof CustomEvent
         ? event.detail as { payload?: BarClipboardPayload }
@@ -2621,6 +2640,7 @@ export function createTimelinePanel(
       pendingMovedBarIds.clear();
       window.removeEventListener('cacablu:edit-delete', handleDeleteAction);
       window.removeEventListener('cacablu:timeline-bars-changed', handleBarsChanged);
+      window.removeEventListener('cacablu:demo-settings-changed', handleDemoSettingsChanged);
       window.removeEventListener('cacablu:timeline-clipboard-paste', handleTimelineClipboardPaste);
       window.removeEventListener('cacablu:timeline-markers-changed', handleMarkersChanged);
       window.removeEventListener('cacablu:timeline-reveal-bar', handleRevealBar);

@@ -5,7 +5,7 @@
 
 ## Summary
 
-Introduce a versioned, self-contained Cacablu transfer envelope that carries either complete Timeline bar snapshots or recursive Pool resource snapshots. Route native Copy/Paste by active context, support Pool drag-and-drop between simultaneously open editor instances, add an explicit selected Timeline layer paired with current time, and create destination content atomically with new ids. Every destination paste or cross-editor drop is one Undo action and synchronizes through existing Phoenix clients only after local commit.
+Introduce a versioned, self-contained Cacablu transfer envelope that carries either complete Timeline bar snapshots or recursive Pool resource snapshots. Route native Copy/Paste by active context, support Pool Copy/Cut/Paste and drag-and-drop between simultaneously open editor instances, add an explicit selected Timeline layer paired with current time, and create destination content atomically with new ids. Every destination paste or cross-editor drop is one Undo action and synchronizes through existing Phoenix clients only after local commit; cross-window Cut uses a post-commit acknowledgement and a separate source Undo action.
 
 ## Technical Context
 
@@ -16,7 +16,7 @@ Introduce a versioned, self-contained Cacablu transfer envelope that carries eit
 **Target Platform**: Chromium-class desktop browser supporting File System Access and user-initiated clipboard events  
 **Project Type**: Browser-only static application with optional local Phoenix  
 **Performance Goals**: Lane selection and local paste feedback within one interaction frame for normal projects; recursive payload validation before mutation; no synchronous Phoenix dependency  
-**Constraints**: No backend, no source-session dependency for transferred data, no cross-editor Cut or Move, no automatic dependency inference, no overwrite/merge/auto-shift on conflicts
+**Constraints**: No backend, no source-session dependency for transferred data or destination commit, cross-editor drag remains copy-only, cross-window Cut requires a live origin for post-commit consumption, no automatic dependency inference, no overwrite/merge/auto-shift on conflicts
 **Scale/Scope**: One copied batch at a time; typical demo bar groups and Pool subtrees; bounded clipboard payload decoding
 
 ## Constitution Check

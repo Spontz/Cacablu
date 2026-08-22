@@ -29,6 +29,7 @@ As a user, I want the Inspector panel to show a preview of the image file I sele
 2. **Given** an image preview is visible, **When** the user selects a different image file, **Then** the Inspector panel replaces the preview with the newly selected image.
 3. **Given** an image file is selected, **When** the Inspector panel is visible, **Then** the preview is clearly associated with the selected file name.
 4. **Given** a previous preview element has been superseded or disconnected, **When** its asynchronous load or error callback arrives, **Then** that stale callback does not replace the current Inspector preview.
+5. **Given** a `.cam` or `.glsl` asset is selected, **When** the selection changes, **Then** Cacablu does not automatically open the Inspector because those assets use their dedicated editors.
 
 ---
 
@@ -106,6 +107,7 @@ As a user, I want the Inspector panel to show a clear fallback when a selected i
 - **FR-011**: The preview behavior MUST remain part of the static deployable application with no backend dependency.
 - **FR-012**: The Inspector panel MUST remain usable when resized, with image previews constrained to the panel bounds.
 - **FR-013**: Preview load and error callbacks MUST affect the Inspector only while their image element and object URL still belong to the current preview; callbacks from disconnected or superseded previews MUST be ignored.
+- **FR-014**: Selecting a `.cam` or `.glsl` asset MUST NOT automatically open or focus the Inspector; explicitly opening the Inspector from the Panels menu remains available.
 
 ### Key Entities *(include if feature involves data)*
 

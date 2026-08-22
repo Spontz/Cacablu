@@ -19,6 +19,26 @@ export interface PhoenixRuntimeLoopClient {
   clearLoop(signal?: AbortSignal): Promise<void>;
 }
 
+export interface PhoenixRuntimeLoopTransport {
+  send(command: { type: 'runtime.seek'; time: number } | { type: 'runtime.play' }): boolean;
+}
+
+export async function applyRuntimeLoopAndStartPlayback(
+  client: PhoenixRuntimeLoopClient,
+  transport: PhoenixRuntimeLoopTransport,
+  interval: RuntimeLoopInterval,
+  signal?: AbortSignal,
+): Promise<RuntimeLoopResponse> {
+  const response = await client.putLoop(interval, signal);
+  if (!transport.send({ type: 'runtime.seek', time: interval.startTime })) {
+    throw new Error('Phoenix disconnected before the active loop start could be restored.');
+  }
+  if (!transport.send({ type: 'runtime.play' })) {
+    throw new Error('Phoenix disconnected before active loop playback could be started.');
+  }
+  return response;
+}
+
 export function createPhoenixRuntimeLoopClient(baseUrl = PHOENIX_HTTP_BASE): PhoenixRuntimeLoopClient {
   const base = baseUrl.replace(/\/$/, '');
 

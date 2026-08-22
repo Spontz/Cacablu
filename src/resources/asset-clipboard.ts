@@ -6,6 +6,11 @@ import { getAssetSelectionItems } from './asset-selection';
 
 export type AssetClipboardOperation = 'copy' | 'cut';
 
+export interface AssetClipboardCutTransfer {
+  sourceEditorId: string;
+  token: string;
+}
+
 export interface AssetClipboardFile {
   kind: 'file';
   sourceId: number;
@@ -34,6 +39,7 @@ export interface AssetClipboardSnapshot {
   sourceSession: object;
   roots: AssetClipboardNode[];
   text: string;
+  cutTransfer?: AssetClipboardCutTransfer;
 }
 
 type Listener = (snapshot: AssetClipboardSnapshot | null) => void;
@@ -51,6 +57,7 @@ export interface AssetClipboard {
 export function createAssetClipboard(): AssetClipboard {
   let snapshot: AssetClipboardSnapshot | null = null;
   const listeners = new Set<Listener>();
+  const sourceEditorId = createClipboardIdentity();
 
   function publish(): void {
     for (const listener of listeners) listener(snapshot);
@@ -66,11 +73,19 @@ export function createAssetClipboard(): AssetClipboard {
     capture(operation, sourceSession, db, selection): AssetClipboardSnapshot {
       const roots = captureAssetRoots(db, selection);
       if (roots.length === 0) throw new Error('Select at least one Pool item to copy or cut.');
+      const cutTransfer = operation === 'cut'
+        ? snapshot?.operation === 'cut'
+          && snapshot.sourceSession === sourceSession
+          && haveSameClipboardRoots(snapshot.roots, roots)
+          ? snapshot.cutTransfer
+          : { sourceEditorId, token: createClipboardIdentity() }
+        : undefined;
       snapshot = {
         operation,
         sourceSession,
         roots,
         text: serializePoolPaths(roots.map((root) => root.path)),
+        cutTransfer,
       };
       publish();
       return snapshot;
@@ -97,6 +112,17 @@ export function createAssetClipboard(): AssetClipboard {
       return false;
     },
   };
+}
+
+function haveSameClipboardRoots(left: AssetClipboardNode[], right: AssetClipboardNode[]): boolean {
+  return left.length === right.length && left.every((root, index) => (
+    root.kind === right[index]?.kind && root.sourceId === right[index]?.sourceId
+  ));
+}
+
+function createClipboardIdentity(): string {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
 export function captureAssetRoots(db: ProjectDatabase, selection: AssetSelectionItem[]): AssetClipboardNode[] {

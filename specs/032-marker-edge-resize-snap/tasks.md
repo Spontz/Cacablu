@@ -23,3 +23,8 @@
 - [x] T013 Run the complete unit suite.
 - [x] T014 Run the production build.
 - [x] T015 Validate single/multiple start/end snap, stationary Shift toggling, feedback, invalid proposals, and Undo in a real browser.
+
+## Phase 4: Unbounded Section Editing Amendment (2026-08-22)
+
+- [x] T016 Remove configured demo end as the upper bound for free and snapped section edge resize.
+- [x] T017 Keep non-negative start, positive duration, atomicity, and overlap validation unchanged.

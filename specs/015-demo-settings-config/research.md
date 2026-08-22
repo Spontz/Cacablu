@@ -26,9 +26,9 @@ If Phoenix reads legacy `log_detail 4`, it should normalize it to `3 Verbose` wh
 
 ## Decision: Source Of demo_end
 
-Cacablu owns the timeline database and can calculate the maximum bar end time without asking Phoenix. Therefore Cacablu will send `demoEnd` in the payload.
+Cacablu stores the user-configured value in project variable `endTime` and sends that exact value as `demoEnd`. It is deliberately independent from the extent of timeline sections.
 
-If there are no bars, `demoEnd` is `0`.
+For backward compatibility only, a project without a valid `endTime` initializes the setting from the maximum valid bar end, or `0` when no bars exist. Once applied, the explicit value is persisted.
 
 ## Decision: File Ownership
 

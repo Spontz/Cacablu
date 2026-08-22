@@ -115,8 +115,18 @@ describe('asset clipboard', () => {
       { kind: 'folder', id: 1, name: 'textures' },
     ]);
     expect(snapshot.operation).toBe('cut');
+    expect(snapshot.cutTransfer).toBeDefined();
+    expect(clipboard.capture('cut', session, db, [
+      { kind: 'folder', id: 1, name: 'textures' },
+    ]).cutTransfer).toEqual(snapshot.cutTransfer);
+    expect(clipboard.capture('cut', session, db, [
+      { kind: 'file', id: 3, name: 'hero.png', fileType: 'image/png' },
+    ]).cutTransfer?.token).not.toBe(snapshot.cutTransfer?.token);
+    const activeSnapshot = clipboard.capture('cut', session, db, [
+      { kind: 'folder', id: 1, name: 'textures' },
+    ]);
     expect(pendingCutKeys(snapshot)).toEqual(new Set(['folder:1']));
-    expect(clipboard.revalidateText(snapshot.text)).toBe(true);
+    expect(clipboard.revalidateText(activeSnapshot.text)).toBe(true);
     expect(clipboard.revalidateText('/pool/other.txt')).toBe(false);
     expect(clipboard.getSnapshot()).toBeNull();
 

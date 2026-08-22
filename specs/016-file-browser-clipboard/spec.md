@@ -3,7 +3,7 @@
 **Feature Branch**: `016-file-browser-clipboard`  
 **Created**: 2026-07-15  
 **Status**: Implemented; dedicated cross-editor browser regression pending
-**Reopened**: 2026-08-18 for cross-editor drag-and-drop
+**Reopened**: 2026-08-22 for cross-window Edit-menu Copy/Cut/Paste
 **Input**: Context-aware Cut, Copy, Paste, drag paths, and Pool-root destinations in Cacablu.
 
 ## Runtime Context
@@ -74,6 +74,7 @@ Users can drag files or folders inside the Pool and move the complete canonical 
 4. **Given** a folder is expanded, **When** the user drops on its row, a contained file, or empty space within its rendered interior, **Then** that folder is the exact destination.
 5. **Given** a conflict, stale source, self destination, or descendant destination, **When** a batch drag is dropped, **Then** the complete operation is rejected with no partial mutation.
 6. **Given** a batch drag succeeds, **When** the user invokes Undo, **Then** all moved roots return to their original parents in one action and enabled Phoenix paths are reconciled.
+7. **Given** enough expanded Pool items to cover the complete File System panel, **When** a Dockview panel tab is dragged to its lower edge, **Then** File System ignores the unrelated drag and Dockview offers and completes the below-panel docking operation.
 
 ### User Story 5 - Copy Pool Items Between Open Editors By Dragging (Priority: P1)
 
@@ -89,6 +90,19 @@ Users can drag files or folders from the Pool panel of one open Cacablu editor i
 4. **Given** the cross-editor payload is malformed, stripped, stale, unsupported, too large, or conflicts with a destination sibling name, **When** it is dropped, **Then** neither project is modified and no destination Undo entry is created.
 5. **Given** a cross-editor drop succeeds, **When** Undo is invoked in editor B, **Then** the complete copied batch is removed without changing editor A.
 6. **Given** a Pool item is dropped into Monaco or another editable text target in either editor, **When** the target accepts the drop, **Then** only normalized `/pool/...` path text is inserted and no resource mutation occurs.
+
+### User Story 6 - Copy Or Cut Pool Items Between Open Editors With Edit Menus (Priority: P1)
+
+Users can use `Edit > Copy`, `Edit > Cut`, and `Edit > Paste` between two open Cacablu windows backed by different project files.
+
+**Independent Test**: Open two projects in separate pages, create uniquely named source folders, exercise both menu sequences, and verify destination creation, Copy source preservation, Cut source removal after destination commit, and Undo in the affected editor.
+
+**Acceptance Scenarios**:
+
+1. **Given** a Pool subtree selected in editor A, **When** `Edit > Copy` is followed by `Edit > Paste` at a destination in editor B, **Then** B creates an independent recursive copy and A remains unchanged.
+2. **Given** a Pool subtree selected in editor A, **When** `Edit > Cut` is followed by `Edit > Paste` in editor B while A remains open, **Then** B commits the copy first and A subsequently removes its original subtree.
+3. **Given** a Cut destination conflict or invalid payload, **When** Paste fails, **Then** neither editor is partially changed and A retains the pending Cut.
+4. **Given** a completed cross-window Cut, **When** Undo is invoked in A, **Then** A restores the complete original subtree in one action; destination Undo independently removes the destination batch.
 
 ## Requirements
 
@@ -132,6 +146,12 @@ Users can drag files or folders from the Pool panel of one open Cacablu editor i
 - **FR-033**: Same-folder automatic numbering MUST be case-insensitive for sibling conflicts, MUST reserve names across a multi-root batch, MUST preserve file bytes and metadata, and MUST NOT overwrite existing files or folders.
 - **FR-034**: Automatic numbering applies only to same-project file copies returned to their source folder; moves, folders, imports, and cross-editor conflicts retain their existing validation and confirmation semantics.
 - **FR-035**: Each Pool drag start MUST clear stale internal drag state before publishing the new payload, and failure to publish optional rich drag formats MUST NOT prevent the lightweight same-tab payload from supporting subsequent local drags.
+- **FR-036**: Pool Copy and Cut invoked from the Edit menu MUST publish a self-contained rich clipboard payload that another open Cacablu editor can paste without access to source-session memory.
+- **FR-037**: Cross-window Copy MUST preserve source rows; cross-window Cut MUST commit destination-owned copies before a matching live origin removes its pending source roots.
+- **FR-038**: A cross-window Cut acknowledgement MUST be one-time, scoped to an origin-editor identity and token, ignored by other sessions, and omitted on every failed destination Paste.
+- **FR-039**: Cross-window menu transfers MUST preserve canonical roots, folder hierarchy, bytes, metadata, formats, enabled state, destination conflict validation, and destination-only ids.
+- **FR-040**: Completed cross-window Cut MUST produce independent destination and source Undo entries; no failure path may delete source data before destination commit.
+- **FR-041**: File System drop handlers MUST call `preventDefault()` only for advertised Pool-resource or operating-system file transfers; unrelated drags, including Dockview panel tabs, MUST remain available to the workspace docking system even when resource rows cover the whole panel.
 
 ## Success Criteria
 
@@ -148,6 +168,7 @@ Users can drag files or folders from the Pool panel of one open Cacablu editor i
 - **SC-009**: Invalid and conflicting cross-editor drops create zero destination entities, zero source changes, and zero Undo entries; one destination Undo removes every entity from a successful dropped batch.
 - **SC-010**: Unit tests prove `pepe.jpg` copied repeatedly into its own folder becomes `pepe-1.jpg`, then the next free numbered name, with original and prior copies unchanged.
 - **SC-011**: Browser automation performs more than one internal drag/drop in the same mounted Resources panel and confirms every gesture uses the new source payload rather than stale drag state.
+- **SC-012**: A two-page Playwright regression uses the Edit menus to verify cross-project Copy/Paste and Cut/Paste, including source preservation/removal ordering and Undo.
 
 ## Assumptions
 

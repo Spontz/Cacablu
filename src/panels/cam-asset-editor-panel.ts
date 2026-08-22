@@ -5,12 +5,14 @@ import 'monaco-editor/min/vs/editor/editor.main.css';
 import type { AppState } from '../state/app-state';
 import type { DbState } from '../state/db-state';
 import type { DbSessionRef } from '../db/db-session';
+import type { ProjectDatabase } from '../db/db-schema';
 import type { ConnectionController } from '../ws/connection';
 import type { UndoManager } from '../app/undo-manager';
 import { buildResourceTree, type ResourceTreeNode } from '../resources/resource-tree';
 import { createPhoenixAssetClient } from '../phoenix/asset-client';
 import { runAssetOperationWithEvents } from '../phoenix/asset-impact-events';
 import { createPhoenixLogClient } from '../phoenix/log-client';
+import { createPhoenixSectionClient } from '../phoenix/section-client';
 import { writeAllowedAssetFile } from '../phoenix/asset-operations';
 import {
   registerResourceFileSaveUndo,
@@ -18,6 +20,7 @@ import {
   snapshotResourceFileContent,
 } from '../services/resource-file-editor-undo';
 import { getCamPhoenixSaveAction, isCamAssetName } from '../services/cam-asset-save';
+import { syncReferencedResourceBarsToPhoenix } from '../services/resource-file-import';
 import { createContentRenderer } from './base-panel';
 import { CACABLU_CODE_THEME, registerCacabluCodeTheme } from './code-editor-theme';
 import { installSelectionOccurrenceHighlighting } from './selection-occurrence-highlighting';
@@ -41,6 +44,7 @@ export function createCamAssetEditorPanel(
 
     const phoenixAssets = createPhoenixAssetClient();
     const phoenixLogs = createPhoenixLogClient();
+    const phoenixSections = createPhoenixSectionClient();
     const encoder = new TextEncoder();
     const decoder = new TextDecoder('utf-8');
     const fixedFileId = getPanelFileId(params);
@@ -211,7 +215,7 @@ export function createCamAssetEditorPanel(
             if (phoenixAction === 'local-only') return;
             const activeSession = sessionRef.current;
             const restoredPath = activeSession ? findAssetPath(activeSession.data, restoredFile.id) : null;
-            if (!restoredPath) {
+            if (!activeSession || !restoredPath) {
               state.addEvent({ severity: 'warning', source: 'CAM editor', description: `Could not resolve the restored path for ${restoredFile.name}.` });
               return;
             }
@@ -220,7 +224,16 @@ export function createCamAssetEditorPanel(
               return;
             }
             try {
-              await syncWithPhoenix(`Restored ${restoredFile.name}`, `pool/${restoredPath}`, new Uint8Array(restoredFile.data));
+              const referencedBarIds = activeSession
+                .findResourceScriptReferences({ kind: 'file', id: restoredFile.id })
+                .map((reference) => reference.barId);
+              await syncWithPhoenix(
+                `Restored ${restoredFile.name}`,
+                `pool/${restoredPath}`,
+                new Uint8Array(restoredFile.data),
+                referencedBarIds,
+                activeSession.data,
+              );
             } catch (error) {
               state.addEvent({ severity: 'error', source: 'CAM editor', description: error instanceof Error ? error.message : `Could not restore ${restoredFile.name} in Phoenix.` });
             }
@@ -229,7 +242,10 @@ export function createCamAssetEditorPanel(
 
         const phoenixAction = getCamPhoenixSaveAction(file.enabled, connection.isConnected());
         if (phoenixAction === 'sync') {
-          await syncWithPhoenix(`Saved ${file.name}`, poolPath, bytes);
+          const referencedBarIds = session
+            .findResourceScriptReferences({ kind: 'file', id: file.id })
+            .map((reference) => reference.barId);
+          await syncWithPhoenix(`Saved ${file.name}`, poolPath, bytes, referencedBarIds, session.data);
         } else if (phoenixAction === 'warn-offline') {
           state.addEvent({ severity: 'warning', source: 'CAM editor', description: `Saved ${file.name} in the project DB, but Phoenix is not connected so its disk copy was not updated.` });
         }
@@ -253,12 +269,28 @@ export function createCamAssetEditorPanel(
       editor = null;
     };
 
-    async function syncWithPhoenix(context: string, path: string, bytes: Uint8Array): Promise<void> {
-      await runAssetOperationWithEvents(
+    async function syncWithPhoenix(
+      context: string,
+      path: string,
+      bytes: Uint8Array,
+      referencedBarIds: number[],
+      db: ProjectDatabase,
+    ): Promise<void> {
+      const result = await runAssetOperationWithEvents(
         state,
         phoenixLogs,
         context,
-        () => writeAllowedAssetFile(phoenixAssets, path, bytes),
+        () => writeAllowedAssetFile(phoenixAssets, path, bytes, { reloadSections: false }),
+      );
+      if (!result.ok) {
+        throw new Error(result.message ?? `Phoenix could not update ${path}.`);
+      }
+      await syncReferencedResourceBarsToPhoenix(
+        db,
+        referencedBarIds,
+        phoenixSections,
+        state,
+        `Could not update a section referencing ${path}.`,
       );
     }
 

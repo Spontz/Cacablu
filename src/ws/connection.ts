@@ -31,6 +31,7 @@ export interface ConnectionController {
 export function createConnectionController(state: AppState): ConnectionController {
   let socket: WebSocket | null = null;
   let runtimeState: PhoenixRuntimeState | null = null;
+  let awaitingInitialRuntime = true;
   let reconnectTimer: number | null = null;
   const runtimeListeners = new Set<RuntimeListener>();
   const webRtcListeners = new Set<WebRtcListener>();
@@ -53,6 +54,16 @@ export function createConnectionController(state: AppState): ConnectionControlle
     for (const listener of assetListeners) {
       listener(message);
     }
+  }
+
+  function sendCommand(command: PhoenixTransportCommand): boolean {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+
+    socket.send(createPhoenixCommand(command));
+    notifyPhoenixActivity();
+    return true;
   }
 
   function clearReconnect(): void {
@@ -83,6 +94,7 @@ export function createConnectionController(state: AppState): ConnectionControlle
 
     try {
       socket = new WebSocket(PHOENIX_WS_URL);
+      awaitingInitialRuntime = true;
     } catch (err) {
       state.setConnection('error', 'Phoenix connection error', err instanceof Error ? err.message : String(err));
       scheduleReconnect();
@@ -107,6 +119,13 @@ export function createConnectionController(state: AppState): ConnectionControlle
       }
 
       if (message.type === 'runtime.state') {
+        const isInitialRuntime = awaitingInitialRuntime;
+        awaitingInitialRuntime = false;
+        const activeLoop = isInitialRuntime ? state.getSnapshot().activeLoop : null;
+        if (activeLoop) {
+          sendCommand({ type: 'runtime.seek', time: activeLoop.startTime });
+          sendCommand({ type: 'runtime.play' });
+        }
         publishRuntime(message.state);
         if (state.getSnapshot().connectionStatus !== 'connected') {
           state.setConnection('connected', 'Phoenix connected');
@@ -135,6 +154,7 @@ export function createConnectionController(state: AppState): ConnectionControlle
     socket.addEventListener('close', () => {
       socket = null;
       runtimeState = null;
+      awaitingInitialRuntime = true;
       state.setConnection('disconnected', 'Phoenix disconnected');
       scheduleReconnect();
     });
@@ -166,13 +186,7 @@ export function createConnectionController(state: AppState): ConnectionControlle
     },
 
     send(command: PhoenixTransportCommand): boolean {
-      if (!socket || socket.readyState !== WebSocket.OPEN) {
-        return false;
-      }
-
-      socket.send(createPhoenixCommand(command));
-      notifyPhoenixActivity();
-      return true;
+      return sendCommand(command);
     },
 
     subscribeAssets(listener: AssetListener): () => void {

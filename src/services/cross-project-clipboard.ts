@@ -1,5 +1,5 @@
 import type { DbBar } from '../db/db-schema';
-import type { AssetClipboardNode } from '../resources/asset-clipboard';
+import type { AssetClipboardCutTransfer, AssetClipboardNode } from '../resources/asset-clipboard';
 import { normalizePoolPath, serializePoolPaths } from '../resources/asset-clipboard';
 import { writeSystemClipboardFormats } from '../resources/system-clipboard';
 
@@ -72,6 +72,7 @@ export interface PoolClipboardEnvelope {
   kind: 'pool';
   createdAt: string;
   payload: { roots: PoolClipboardNode[] };
+  cutTransfer?: AssetClipboardCutTransfer;
 }
 
 export type CacabluClipboardEnvelope = BarClipboardEnvelope | PoolClipboardEnvelope;
@@ -94,7 +95,10 @@ export function createBarClipboardEnvelope(bars: DbBar[]): BarClipboardEnvelope 
   };
 }
 
-export function createPoolClipboardEnvelope(roots: AssetClipboardNode[]): PoolClipboardEnvelope {
+export function createPoolClipboardEnvelope(
+  roots: AssetClipboardNode[],
+  cutTransfer?: AssetClipboardCutTransfer,
+): PoolClipboardEnvelope {
   if (roots.length === 0) throw new Error('Select at least one Pool item to copy.');
   return {
     app: CACABLU_CLIPBOARD_APP,
@@ -102,6 +106,7 @@ export function createPoolClipboardEnvelope(roots: AssetClipboardNode[]): PoolCl
     kind: 'pool',
     createdAt: new Date().toISOString(),
     payload: { roots: roots.map(assetNodeToClipboardNode) },
+    ...(cutTransfer ? { cutTransfer } : {}),
   };
 }
 
@@ -185,9 +190,25 @@ export function decodeClipboardEnvelope(json: string): CacabluClipboardEnvelope 
       kind: 'pool',
       createdAt: record.createdAt,
       payload: decodePoolPayload(record.payload),
+      ...(record.cutTransfer === undefined
+        ? {}
+        : { cutTransfer: decodeCutTransfer(record.cutTransfer) }),
     };
   }
   throw new Error('The Cacablu clipboard payload kind is not supported.');
+}
+
+function decodeCutTransfer(input: unknown): AssetClipboardCutTransfer {
+  const transfer = requireRecord(input, 'Pool cut transfer');
+  const sourceEditorId = requireIdentity(transfer.sourceEditorId, 'Pool cut source editor id');
+  const token = requireIdentity(transfer.token, 'Pool cut token');
+  return { sourceEditorId, token };
+}
+
+function requireIdentity(value: unknown, label: string): string {
+  const identity = requireString(value, label);
+  if (identity.length === 0 || identity.length > 128) throw new Error(`The ${label} is invalid.`);
+  return identity;
 }
 
 export function poolClipboardRootsToAssetNodes(payload: PoolClipboardEnvelope['payload']): AssetClipboardNode[] {

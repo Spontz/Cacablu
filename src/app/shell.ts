@@ -11,6 +11,7 @@ import type { DbSnapshot } from '../state/db-state';
 import { createConnectionController } from '../ws/connection';
 import { createDockviewWorkspace } from '../layout/dockview-workspace';
 import { togglePanelVisibility } from '../layout/panel-visibility';
+import { shouldAutoOpenAssetInspector } from '../layout/asset-inspector-visibility';
 import { isFileSystemAccessSupported, pickSqliteFile, pickSaveAsFile } from '../db/file-picker';
 import { openDbSession, createDbSessionRef } from '../db/db-session';
 import type { DbSession } from '../db/db-session';
@@ -18,7 +19,10 @@ import { createPhoenixAssetClient } from '../phoenix/asset-client';
 import { createPhoenixSectionClient } from '../phoenix/section-client';
 import { createPhoenixDemoSettingsClient } from '../phoenix/demo-settings-client';
 import { createPhoenixGraphicsClient } from '../phoenix/graphics-client';
-import { createPhoenixRuntimeLoopClient } from '../phoenix/runtime-loop-client';
+import {
+  applyRuntimeLoopAndStartPlayback,
+  createPhoenixRuntimeLoopClient,
+} from '../phoenix/runtime-loop-client';
 import { createPhoenixLogClient } from '../phoenix/log-client';
 import { primePhoenixLogEvents, recordPhoenixLogsAsEvents } from '../phoenix/log-events';
 import { createUndoManager } from './undo-manager';
@@ -47,6 +51,7 @@ import {
 import { syncProjectDemoSettingsToPhoenix, type ProjectDemoSettingsSyncProgress } from '../services/project-demo-settings-sync';
 import { ProjectSectionSyncError, syncProjectBarsToPhoenix, type ProjectSectionSyncProgress } from '../services/project-section-sync';
 import { createProjectSyncCoordinator } from '../services/project-sync-coordinator';
+import { requestMarkerPanelSelection } from '../services/marker-panel-selection';
 import { graphicsConfigFromProject } from '../services/graphics-config';
 import { hasNewSectionErrors, shouldDeferEventsOpen, shouldOpenEventsForNewError } from './event-notifications';
 import { createAssetClipboard } from '../resources/asset-clipboard';
@@ -284,6 +289,17 @@ export function createAppShell(root: HTMLElement): AppShell {
       void pasteRichClipboardFromMenu();
       return;
     }
+    if (
+      fromMenu
+      && (command === 'cut' || command === 'copy')
+      && state.getSnapshot().activePanelId === 'resources'
+    ) {
+      window.dispatchEvent(new CustomEvent('cacablu:asset-clipboard-command', {
+        cancelable: true,
+        detail: { command },
+      }));
+      return;
+    }
     if (command === 'cut' || command === 'copy') {
       if (command === 'cut' && state.getSnapshot().activePanelId === 'resources') {
         window.dispatchEvent(new CustomEvent('cacablu:asset-clipboard-command', {
@@ -323,12 +339,21 @@ export function createAppShell(root: HTMLElement): AppShell {
       const localSnapshot = assetClipboard.getSnapshot();
       const matchesLocalSnapshot = Boolean(
         localSnapshot
+        && (envelope.cutTransfer
+          ? localSnapshot.cutTransfer?.sourceEditorId === envelope.cutTransfer.sourceEditorId
+            && localSnapshot.cutTransfer.token === envelope.cutTransfer.token
+          : localSnapshot.operation === 'copy')
         && JSON.stringify(createPoolClipboardEnvelope(localSnapshot.roots).payload) === JSON.stringify(envelope.payload),
       );
       window.dispatchEvent(new CustomEvent('cacablu:asset-clipboard-command', {
         detail: {
           command: 'paste',
-          ...(matchesLocalSnapshot ? {} : { externalRoots: poolClipboardRootsToAssetNodes(envelope.payload) }),
+          ...(matchesLocalSnapshot
+            ? {}
+            : {
+                externalRoots: poolClipboardRootsToAssetNodes(envelope.payload),
+                ...(envelope.cutTransfer ? { externalCut: envelope.cutTransfer } : {}),
+              }),
         },
       }));
       return true;
@@ -904,13 +929,16 @@ export function createAppShell(root: HTMLElement): AppShell {
           projectSyncCoordinator.onDisconnected();
         }
         lastConnectionStatus = snapshot.connectionStatus;
-        if (snapshot.assetSelection.kind === 'file' && snapshot.assetSelection.id !== lastInspectorSelectionId) {
+        if (snapshot.assetSelection.kind === 'file') {
+          const selectionChanged = snapshot.assetSelection.id !== lastInspectorSelectionId;
           lastInspectorSelectionId = snapshot.assetSelection.id;
-          workspace.openPanel('inspector', {
-            widthRatio: SIDE_PANEL_WIDTH_RATIO,
-            preserveActivePanel: true,
-          });
-        } else if (snapshot.assetSelection.kind !== 'file') {
+          if (selectionChanged && shouldAutoOpenAssetInspector(snapshot.assetSelection.name)) {
+            workspace.openPanel('inspector', {
+              widthRatio: SIDE_PANEL_WIDTH_RATIO,
+              preserveActivePanel: true,
+            });
+          }
+        } else {
           lastInspectorSelectionId = null;
         }
         const sectionEditorSelectionId = snapshot.resourceSelection.kind === 'bar'
@@ -1001,16 +1029,11 @@ export function createAppShell(root: HTMLElement): AppShell {
 
       window.addEventListener('cacablu:open-markers-panel', (event) => {
         const detail = event instanceof CustomEvent ? event.detail as { markerId?: unknown } : null;
-        const markerId = typeof detail?.markerId === 'number' && Number.isFinite(detail.markerId)
+        const markerId = typeof detail?.markerId === 'number' && Number.isInteger(detail.markerId)
           ? detail.markerId
           : null;
+        if (markerId !== null) requestMarkerPanelSelection(markerId);
         workspace.openPanel('markers', { widthRatio: SIDE_PANEL_WIDTH_RATIO });
-        if (markerId === null) return;
-        requestAnimationFrame(() => {
-          window.dispatchEvent(new CustomEvent('cacablu:markers-panel-select', {
-            detail: { markerId },
-          }));
-        });
       });
 
       window.addEventListener('keydown', (event) => {
@@ -1238,7 +1261,9 @@ export function createAppShell(root: HTMLElement): AppShell {
         await recordRecentPhoenixLogs(signal);
         recordSectionIssues(sectionSync.issues);
         const activeLoop = state.getSnapshot().activeLoop;
-        if (activeLoop) await phoenixLoop.putLoop(activeLoop, signal);
+        if (activeLoop) {
+          await applyRuntimeLoopAndStartPlayback(phoenixLoop, connection, activeLoop, signal);
+        }
       } catch (err) {
         if (isAbortError(err)) throw err;
         await recordRecentPhoenixLogs(signal);

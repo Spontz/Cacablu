@@ -29,6 +29,9 @@ Open the Vite URL shown in the terminal.
 10. Press Go to End and confirm Phoenix seeks to the known end time.
 11. Stop Phoenix and confirm Cacablu does not crash.
 12. Confirm all five transport buttons are disabled while Phoenix is disconnected.
+13. While Phoenix remains stopped, activate a marker loop in Cacablu.
+14. Launch Phoenix and confirm its first visible playback starts at the loop's start marker rather than at time zero.
+15. Let playback cross the loop end and confirm Phoenix continues executing the same loop while Cacablu's time keeps advancing inside its bounds.
 
 ## Project Checks
 

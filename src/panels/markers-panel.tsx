@@ -9,6 +9,7 @@ import type { UndoManager } from '../app/undo-manager';
 import type { DbMarker } from '../db/db-schema';
 import type { DbSessionRef } from '../db/db-session';
 import type { DbState } from '../state/db-state';
+import { subscribeMarkerPanelSelection } from '../services/marker-panel-selection';
 import { createContentRenderer } from './base-panel';
 
 export function createMarkersPanel(
@@ -65,12 +66,8 @@ function MarkersPanelView({ dbState, sessionRef, undoManager }: MarkersPanelView
 
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
-    const handleMarkerSelection = (event: Event) => {
-      const detail = event instanceof CustomEvent ? event.detail as { markerId?: unknown } : null;
-      const markerId = typeof detail?.markerId === 'number' && Number.isFinite(detail.markerId)
-        ? detail.markerId
-        : null;
-      if (markerId === null || !findMarker(sessionRef, markerId)) return;
+    const handleMarkerSelection = (markerId: number) => {
+      if (!findMarker(sessionRef, markerId)) return;
       setSelectedMarkerId(markerId);
       setQuery('');
       window.setTimeout(() => {
@@ -79,12 +76,12 @@ function MarkersPanelView({ dbState, sessionRef, undoManager }: MarkersPanelView
         document.querySelector<HTMLInputElement>('.markers-panel__editor input')?.focus();
       });
     };
+    const unsubscribeMarkerSelection = subscribeMarkerPanelSelection(handleMarkerSelection);
 
     window.addEventListener('cacablu:timeline-markers-changed', refresh);
-    window.addEventListener('cacablu:markers-panel-select', handleMarkerSelection);
     return () => {
       window.removeEventListener('cacablu:timeline-markers-changed', refresh);
-      window.removeEventListener('cacablu:markers-panel-select', handleMarkerSelection);
+      unsubscribeMarkerSelection();
     };
   }, [sessionRef]);
 

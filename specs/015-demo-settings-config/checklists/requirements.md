@@ -11,7 +11,8 @@
 ## Completeness
 
 - [x] All requested controls are represented.
-- [x] `demo_end` calculation rule is specified.
+- [x] Editable `demo_end`, persistence, validation, and legacy fallback rules are specified.
+- [x] Configured demo duration is explicitly decoupled from Timeline section-editing bounds.
 - [x] Phoenix file ownership is specified.
 - [x] `log_detail 4` has been investigated and resolved as legacy/invalid.
 - [x] Error handling through Events is specified.

@@ -11,7 +11,7 @@ import { createPhoenixSectionClient } from '../phoenix/section-client';
 import { addAssetImpactEvents } from '../phoenix/asset-impact-events';
 import { deleteAllowedAssetFile, writeAllowedAssetFile } from '../phoenix/asset-operations';
 import { buildResourceTree, type ResourceTreeNode } from '../resources/resource-tree';
-import type { AssetClipboard, AssetClipboardNode } from '../resources/asset-clipboard';
+import type { AssetClipboard, AssetClipboardCutTransfer, AssetClipboardNode } from '../resources/asset-clipboard';
 import {
   buildResourcePath,
   captureAssetRoots,
@@ -36,7 +36,6 @@ import {
   findResourceImportConflict,
   syncImportedResourceFileToPhoenix,
 } from '../services/resource-file-import';
-import { writeSystemClipboardText } from '../resources/system-clipboard';
 import {
   createPoolClipboardEnvelope,
   poolClipboardRootsToAssetNodes,
@@ -45,7 +44,12 @@ import {
   writeEnvelopeToSystemClipboard,
 } from '../services/cross-project-clipboard';
 import { ASSET_FILE_DRAG_TYPE } from '../resources/pool-path-drop';
+import { isPoolResourceDrop } from '../resources/pool-drop-routing';
 import { getResourceDragOrigin, isResourceDragFromSession } from '../resources/resource-drag-origin';
+import {
+  publishCrossWindowCutCommit,
+  subscribeToCrossWindowCutCommits,
+} from '../resources/cross-window-cut';
 import { isCamAssetName } from '../services/cam-asset-save';
 import { createMenuIcon } from '../menu/menu-icon';
 import { createContentRenderer } from './base-panel';
@@ -390,6 +394,7 @@ export function createResourcesPanel(
     });
 
     treeEl.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer || !isPoolResourceDrop(event.dataTransfer.types)) return;
       const target = getEventElement(event);
       const dropTarget = target ? getDropTarget(target) : null;
       if (!dropTarget) return;
@@ -402,6 +407,7 @@ export function createResourcesPanel(
     });
 
     treeEl.addEventListener('dragenter', (event) => {
+      if (!event.dataTransfer || !isPoolResourceDrop(event.dataTransfer.types)) return;
       const target = getEventElement(event);
       if (!target) return;
       const dropTarget = getDropTarget(target);
@@ -410,6 +416,7 @@ export function createResourcesPanel(
     });
 
     treeEl.addEventListener('dragleave', (event) => {
+      if (!event.dataTransfer || !isPoolResourceDrop(event.dataTransfer.types)) return;
       const target = getEventElement(event);
       if (!target) return;
       const dropTarget = getDropTarget(target);
@@ -420,10 +427,11 @@ export function createResourcesPanel(
     });
 
     treeEl.addEventListener('drop', (event) => {
+      if (!event.dataTransfer || !isPoolResourceDrop(event.dataTransfer.types)) return;
       const target = getEventElement(event);
       if (!target) return;
       const dropTarget = getDropTarget(target);
-      if (!dropTarget || !event.dataTransfer) return;
+      if (!dropTarget) return;
       event.preventDefault();
       dropTarget.element.classList.remove('is-drop-target');
       const droppedFiles = [...event.dataTransfer.files];
@@ -622,20 +630,25 @@ export function createResourcesPanel(
             command?: unknown;
             clipboardData?: DataTransfer | null;
             externalRoots?: AssetClipboardNode[];
+            externalCut?: AssetClipboardCutTransfer;
           }
         : null;
       if (detail?.command !== 'copy' && detail?.command !== 'cut' && detail?.command !== 'paste') return;
       event.preventDefault();
-      if (detail.command === 'paste') void pasteAssetClipboard(undefined, detail.externalRoots);
+      if (detail.command === 'paste') void pasteAssetClipboard(undefined, detail.externalRoots, detail.externalCut);
       else void captureAssetClipboard(detail.command, detail.clipboardData);
     };
     window.addEventListener('cacablu:asset-clipboard-command', handleClipboardCommand);
+    const unsubscribeCrossWindowCut = subscribeToCrossWindowCutCommits((transfer) => {
+      void consumeCrossWindowCut(transfer);
+    });
 
     return () => {
       unsubscribeDb();
       unsubscribeState();
       unsubscribeClipboard();
       unsubscribeAssets();
+      unsubscribeCrossWindowCut();
       window.removeEventListener('cacablu:asset-clipboard-command', handleClipboardCommand);
       document.removeEventListener('pointerdown', dismissActionMenu);
       document.removeEventListener('keydown', dismissActionMenuOnEscape);
@@ -916,20 +929,12 @@ export function createResourcesPanel(
 
       try {
         const snapshot = assetClipboard.capture(operation, session, session.data, selected);
-        if (operation === 'copy') {
-          const envelope = createPoolClipboardEnvelope(snapshot.roots);
-          if (clipboardData) {
-            writeEnvelopeToDataTransfer(clipboardData, envelope);
-            return;
-          }
-          await writeEnvelopeToSystemClipboard(envelope);
-          return;
-        }
+        const envelope = createPoolClipboardEnvelope(snapshot.roots, snapshot.cutTransfer);
         if (clipboardData) {
-          clipboardData.setData('text/plain', snapshot.text);
+          writeEnvelopeToDataTransfer(clipboardData, envelope);
           return;
         }
-        await writeSystemClipboardText(snapshot.text);
+        await writeEnvelopeToSystemClipboard(envelope);
       } catch (error) {
         state.addEvent({
           severity: 'error',
@@ -942,6 +947,7 @@ export function createResourcesPanel(
     async function pasteAssetClipboard(
       explicitParentId?: number,
       externalRoots?: AssetClipboardNode[],
+      externalCut?: AssetClipboardCutTransfer,
     ): Promise<void> {
       const session = sessionRef.current;
       const snapshot = assetClipboard.getSnapshot();
@@ -1009,11 +1015,49 @@ export function createResourcesPanel(
           });
         }
         render();
+        if (externalCut) publishCrossWindowCutCommit(externalCut);
         await syncResourceClipboardMutation(result, phoenixAssets, state, connection.isConnected());
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Could not paste Pool items.';
         if (snapshot?.operation === 'cut' && /no longer|no longer open/i.test(message)) assetClipboard.clear();
         setSyncStatus('error', message);
+      }
+    }
+
+    async function consumeCrossWindowCut(transfer: AssetClipboardCutTransfer): Promise<void> {
+      const session = sessionRef.current;
+      const snapshot = assetClipboard.getSnapshot();
+      if (
+        !session
+        || snapshot?.operation !== 'cut'
+        || snapshot.sourceSession !== session
+        || snapshot.cutTransfer?.sourceEditorId !== transfer.sourceEditorId
+        || snapshot.cutTransfer.token !== transfer.token
+      ) return;
+
+      const wasDirty = dbState.getSnapshot().isDirty;
+      try {
+        const roots = snapshot.roots.map((root) => ({ kind: root.kind, id: root.sourceId }));
+        const deleted = session.deleteResourceItems(roots);
+        dbState.setDirty();
+        state.clearAssetSelection();
+        assetClipboard.consumeCut();
+        undoManager.push({
+          label: 'Cut Pool items to another project',
+          undo: async () => {
+            const restored = session.restoreResourceItems(deleted);
+            restoreDirtyState(wasDirty);
+            await syncResourceClipboardMutation(restored, phoenixAssets, state, connection.isConnected());
+            render();
+          },
+        });
+        render();
+        await syncDeletedResourceItems(deleted);
+      } catch (error) {
+        setSyncStatus(
+          'error',
+          `The destination was created, but the source Cut could not be completed: ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
       }
     }
 

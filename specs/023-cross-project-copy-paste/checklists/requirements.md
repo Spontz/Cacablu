@@ -21,9 +21,10 @@
 - [x] Context routing for Timeline, Resources, and text editors is specified.
 - [x] Atomic Undo, repeated Paste, disconnected behavior, and Phoenix failure are specified.
 - [x] Payload versioning, validation, permissions, malformed data, and size safety are specified.
-- [x] Cross-project Cut and automatic script dependency collection are explicitly out of scope.
+- [x] Cross-window Pool Cut uses destination-first acknowledgement semantics; automatic script dependency collection remains explicitly out of scope.
 - [x] Cross-editor drag is explicitly copy-only while same-editor drag remains a move.
 - [x] Cross-editor destinations, source preservation, atomic conflicts, Undo, editable path drops, and Phoenix reconciliation are specified.
+- [x] Edit-menu Copy/Cut/Paste between two windows, failure ordering, token scope, and independent Undo are specified.
 
 ## Testability
 

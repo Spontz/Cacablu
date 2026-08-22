@@ -8,6 +8,7 @@ CacabluClipboardEnvelope
 |-- version: 1
 |-- kind: "bars" | "pool"
 |-- createdAt: ISO timestamp
+|-- cutTransfer?: { sourceEditorId, token } # Pool Cut only
 `-- payload: BarClipboardPayload | PoolClipboardPayload
 ```
 
@@ -59,6 +60,11 @@ PoolClipboardFile
 
 Decoded files become existing `AssetClipboardFile` nodes with independent `Uint8Array` data.
 
+For cross-window Cut, `cutTransfer` identifies one live origin editor and one
+pending Cut generation. It does not contain database authority: the recursive
+payload remains sufficient for the destination copy, and the token is used
+only to acknowledge that copy after its atomic commit.
+
 The same recursive payload is used for cross-editor drag. Drag metadata adds
 source editor-instance and source-session identifiers for routing. A drop is a
 local move only when both identifiers match the active destination session;
@@ -95,6 +101,7 @@ One batch maps to one Undo entry. Undo validates that pasted entities have not c
 - Relative bar time/layer relationships are stable.
 - Pool bytes and declared byte counts match after decode.
 - Context kind must match payload kind.
-- Undo changes only destination entities.
+- Destination Undo changes only destination entities; a completed cross-window Cut has a separate source Undo entry.
+- A cross-window Cut acknowledgement is emitted only after destination commit and is consumed only by the matching live pending Cut.
 - Only an exact same-editor and same-session Pool drag is a move; cross-editor or changed-session drag is an independent copy.
 - Cross-editor drag never requires live access to source-editor state after the payload is published.

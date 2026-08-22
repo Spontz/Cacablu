@@ -128,7 +128,7 @@
 - [x] T060 Keep one full panel-height window of unused layers below the last occupied layer.
 - [x] T061 Extend vertical scrolling and keep ruler-aligned time-grid lines visible on scrolled rows.
 - [x] T062 Add browser regression coverage for empty-row creation, layer extension, and grid continuity.
-- [x] T057 Verify Monaco suggest/menu popup z-order with Playwright against a real project and timeline layout
+- [x] T062A Verify Monaco suggest/menu popup z-order with Playwright against a real project and timeline layout
 
 ## Phase 9: Direct Manipulation And Bar Editor Refinements (2026-08-22)
 
@@ -137,7 +137,7 @@
 - [x] T065 Select an ordinary dragged bar at gesture start and allow empty Timeline clicks to clear selection after pointer capture ends.
 - [x] T066 Publish live move/group/resize placement previews to Bar Editor without persisting before pointer release.
 - [x] T067 Add start/end resize handles with duration, bounds, overlap, Undo, and deferred Phoenix synchronization behavior.
-- [x] T068 Make Timeline bar labels non-selectable so browser text selection cannot steal pointer gestures.
+- [x] T068 Make all non-editable Timeline text non-selectable so browser text selection cannot steal pointer gestures.
 - [x] T069 Route Enter in single-line Bar Editor fields to Apply while retaining plain Enter as a Monaco newline and `Ctrl/Cmd+Enter` as Apply.
 - [x] T070 Prevent Apply with an unchanged selection/session from disposing and recreating the Monaco text editor.
 - [x] T071 Load canonical raw script templates directly and keep them usable when GitHub directory discovery fails, without adding a repository fallback.
@@ -146,6 +146,10 @@
 - [x] T074 Add unified draft snapshots for every single-bar script, input, select, template, and time-wheel mutation.
 - [x] T075 Route Bar Editor `Ctrl/Cmd+Z` through chronological local history, preserve it across Apply, and reset it on bar/session change.
 - [x] T076 Extend real-browser coverage with applied name, time, and script Undo plus history reset after selecting another bar.
+- [x] T077 Auto-load the sole resolved Script Template after the user changes Bar Type, preserving the menu for zero or multiple options.
+- [x] T078 Add unit coverage for sole, empty, and ambiguous template-option sets.
+- [x] T079 Give a current single- or multi-section selection priority over stale marker selection for keyboard and menu deletion.
+- [x] T080 Clear stale marker selection when Timeline section selection takes ownership and add focused unit coverage for the deletion guard.
 
 ## Dependencies & Execution Order
 
