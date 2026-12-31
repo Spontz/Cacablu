@@ -44,6 +44,12 @@ export const DEFAULT_PANELS: PanelDefinition[] = [
     description: 'Edit timeline loop marker labels and times.',
   },
   {
+    id: 'recording',
+    title: 'Recording',
+    component: 'recording-panel',
+    description: 'Record the demo to a video file with Phoenix.',
+  },
+  {
     id: 'events',
     title: 'Events',
     component: 'events-panel',

@@ -20,6 +20,8 @@ import { createGlslAssetEditorPanel } from './glsl-asset-editor-panel';
 import { createCamAssetEditorPanel } from './cam-asset-editor-panel';
 import { createDemoSettingsPanel } from './demo-settings-dialog';
 import { createMarkersPanel } from './markers-panel';
+import { createRecordingDraftStore, createRecordingPanel } from './recording-panel';
+import type { RecordingController } from '../services/recording-controller';
 
 export interface PanelRegistry {
   create(name: string): IContentRenderer;
@@ -32,10 +34,14 @@ export function createPanelRegistry(
   connection: ConnectionController,
   undoManager: UndoManager,
   assetClipboard: AssetClipboard,
+  recording: RecordingController,
 ): PanelRegistry {
+  const recordingDraft = createRecordingDraftStore();
   return {
     create(name: string): IContentRenderer {
       switch (name) {
+        case 'recording-panel':
+          return createRecordingPanel(recording, connection, dbState, sessionRef, recordingDraft);
         case 'about-panel':
           return createAboutPanel();
         case 'resources-panel':

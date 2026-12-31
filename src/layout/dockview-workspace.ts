@@ -99,6 +99,9 @@ export function createDockviewWorkspace(options: WorkspaceOptions): DockviewWork
         return mainReference ? { referencePanel: mainReference, direction: 'right' } : null;
       case 'markers':
         return mainReference ? { referencePanel: mainReference, direction: 'right' } : null;
+      case 'recording':
+        // Full height, so the output messages stay visible
+        return { direction: 'right' };
       case 'preview':
         return timeline ? { referencePanel: timeline, direction: 'above' } : null;
       case 'timeline':

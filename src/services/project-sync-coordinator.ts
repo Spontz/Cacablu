@@ -4,6 +4,7 @@ export interface ProjectSyncCoordinator<TSession> {
   setSession(session: TSession | null, synchronized?: boolean): void;
   onConnected(): Promise<void> | null;
   onDisconnected(): void;
+  resync(): Promise<void> | null;
   getStatus(): ProjectSyncStatus;
 }
 
@@ -57,6 +58,14 @@ export function createProjectSyncCoordinator<TSession>(
     return promise;
   }
 
+  /** Synchronizes the current session again, e.g. after Phoenix refused changes. */
+  function resync(): Promise<void> | null {
+    if (!connected || !session) return null;
+    invalidate();
+    connected = false;
+    return onConnected();
+  }
+
   function onDisconnected(): void {
     if (!connected) return;
     connected = false;
@@ -68,6 +77,7 @@ export function createProjectSyncCoordinator<TSession>(
     setSession,
     onConnected,
     onDisconnected,
+    resync,
     getStatus: () => status,
   };
 }

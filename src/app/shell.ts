@@ -51,6 +51,7 @@ import {
 import { syncProjectDemoSettingsToPhoenix, type ProjectDemoSettingsSyncProgress } from '../services/project-demo-settings-sync';
 import { ProjectSectionSyncError, syncProjectBarsToPhoenix, type ProjectSectionSyncProgress } from '../services/project-section-sync';
 import { createProjectSyncCoordinator } from '../services/project-sync-coordinator';
+import { createRecordingController } from '../services/recording-controller';
 import { requestMarkerPanelSelection } from '../services/marker-panel-selection';
 import { graphicsConfigFromProject } from '../services/graphics-config';
 import { hasNewSectionErrors, shouldDeferEventsOpen, shouldOpenEventsForNewError } from './event-notifications';
@@ -80,6 +81,7 @@ export interface AppShell {
 export function createAppShell(root: HTMLElement): AppShell {
   const SIDE_PANEL_WIDTH_RATIO = 0.15;
   const SECTION_EDITOR_WIDTH_RATIO = 0.32;
+  const RECORDING_WIDTH_RATIO = 0.26;
   const state = createAppState();
   const dbState = createDbState();
   const sessionRef = createDbSessionRef();
@@ -87,7 +89,12 @@ export function createAppShell(root: HTMLElement): AppShell {
   const undoManager = createUndoManager();
   const assetClipboard = createAssetClipboard();
   let pendingEventsOpen = false;
-  const panels = createPanelRegistry(state, dbState, sessionRef, connection, undoManager, assetClipboard);
+  const recording = createRecordingController({
+    send: (command) => connection.send(command),
+    onEvent: (severity, description) => state.addEvent({ severity, source: 'Recording', description }),
+  });
+  connection.subscribeRecording((message) => recording.receive(message));
+  const panels = createPanelRegistry(state, dbState, sessionRef, connection, undoManager, assetClipboard, recording);
   const workspace = createDockviewWorkspace({
     state,
     panels,
@@ -144,6 +151,13 @@ export function createAppShell(root: HTMLElement): AppShell {
       });
     },
   );
+
+  // Phoenix refuses project changes while recording: synchronize again afterwards
+  recording.subscribe(() => {
+    if (!recording.getSnapshot().active && recording.consumeResyncNeeded()) {
+      void projectSyncCoordinator.resync();
+    }
+  });
 
   const fsSupported = isFileSystemAccessSupported();
 
@@ -219,6 +233,9 @@ export function createAppShell(root: HTMLElement): AppShell {
           break;
         case 'toggle-markers':
           workspace.openPanel('markers', { widthRatio: SIDE_PANEL_WIDTH_RATIO });
+          break;
+        case 'toggle-recording':
+          workspace.openPanel('recording', { widthRatio: RECORDING_WIDTH_RATIO });
           break;
         case 'toggle-events':
           togglePanelVisibility(workspace, 'events');
@@ -920,6 +937,7 @@ export function createAppShell(root: HTMLElement): AppShell {
         lastErrorEventRevision = snapshot.errorEventRevision;
         lastSectionErrorIds = new Set(snapshot.sectionErrorIds);
         flushPendingEventsOpen();
+        recording.setConnected(snapshot.connectionStatus === 'connected');
         if (snapshot.connectionStatus === 'connected' && lastConnectionStatus !== 'connected') {
           if (workspace.isPanelOpen('preview')) {
             enablePhoenixPreview();
@@ -1230,6 +1248,15 @@ export function createAppShell(root: HTMLElement): AppShell {
     openedSession: DbSession,
     options: { signal?: AbortSignal; forceSections?: boolean } = {},
   ): Promise<void> {
+    // Phoenix does not accept project changes while recording
+    if (recording.getSnapshot().active) {
+      state.addEvent({
+        severity: 'info',
+        source: 'Phoenix project sync',
+        description: 'Waiting for the recording to finish before synchronizing the project.',
+      });
+      await recording.whenIdle(options.signal);
+    }
     if (!connection.isConnected()) {
       throw new Error('Could not connect to Phoenix.');
     }
