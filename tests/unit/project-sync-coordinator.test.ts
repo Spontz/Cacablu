@@ -67,6 +67,20 @@ describe('project sync coordinator', () => {
     expect(coordinator.getStatus()).toBe('pending');
   });
 
+  it('synchronizes again on request while connected', async () => {
+    const synchronize = vi.fn().mockResolvedValue(undefined);
+    const coordinator = createProjectSyncCoordinator(synchronize);
+    coordinator.setSession({ name: 'demo' }, true);
+
+    expect(coordinator.resync()).toBeNull();
+    expect(synchronize).not.toHaveBeenCalled();
+
+    await coordinator.onConnected();
+    await coordinator.resync();
+    expect(synchronize).toHaveBeenCalledTimes(2);
+    expect(coordinator.getStatus()).toBe('synced');
+  });
+
   it('keeps failures pending so a later connection can retry', async () => {
     const onError = vi.fn();
     const synchronize = vi.fn()

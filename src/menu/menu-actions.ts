@@ -30,6 +30,7 @@ export function createDefaultMenuActions(): MenuActionDefinition[] {
     { id: 'toggle-inspector', label: 'Inspector', menu: 'Panels' },
     { id: 'toggle-section-editor', label: 'Bar Editor', menu: 'Panels' },
     { id: 'toggle-markers', label: 'Markers', menu: 'Panels' },
+    { id: 'toggle-recording', label: 'Recording', menu: 'Panels' },
     { id: 'toggle-events', label: 'Events', menu: 'Panels' },
   ];
 }

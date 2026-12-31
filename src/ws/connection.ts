@@ -16,6 +16,8 @@ type WebRtcSignal = Extract<PhoenixIncomingMessage, { type: 'webrtc.offer' | 'we
 type WebRtcListener = (message: WebRtcSignal) => void;
 type AssetSignal = Extract<PhoenixIncomingMessage, { type: 'asset.changed' | 'section.changed' | 'error' }>;
 type AssetListener = (message: AssetSignal) => void;
+export type RecordingSignal = Extract<PhoenixIncomingMessage, { type: 'recording.status' | 'recording.warning' | 'error' }>;
+type RecordingListener = (message: RecordingSignal) => void;
 
 export interface ConnectionController {
   syncStatusLabel(): void;
@@ -24,6 +26,7 @@ export interface ConnectionController {
   isConnected(): boolean;
   send(command: PhoenixTransportCommand): boolean;
   subscribeAssets(listener: AssetListener): () => void;
+  subscribeRecording(listener: RecordingListener): () => void;
   subscribeRuntime(listener: RuntimeListener): () => void;
   subscribeWebRtc(listener: WebRtcListener): () => void;
 }
@@ -36,6 +39,13 @@ export function createConnectionController(state: AppState): ConnectionControlle
   const runtimeListeners = new Set<RuntimeListener>();
   const webRtcListeners = new Set<WebRtcListener>();
   const assetListeners = new Set<AssetListener>();
+  const recordingListeners = new Set<RecordingListener>();
+
+  function publishRecording(message: RecordingSignal): void {
+    for (const listener of recordingListeners) {
+      listener(message);
+    }
+  }
 
   function publishRuntime(nextState: PhoenixRuntimeState): void {
     runtimeState = nextState;
@@ -142,6 +152,11 @@ export function createConnectionController(state: AppState): ConnectionControlle
         return;
       }
 
+      if (message.type === 'recording.status' || message.type === 'recording.warning') {
+        publishRecording(message);
+        return;
+      }
+
       if (message.type === 'asset.changed' || message.type === 'section.changed') {
         publishAsset(message);
         return;
@@ -149,6 +164,7 @@ export function createConnectionController(state: AppState): ConnectionControlle
 
       publishAsset(message);
       publishWebRtc(message);
+      publishRecording(message);
     });
 
     socket.addEventListener('close', () => {
@@ -194,6 +210,14 @@ export function createConnectionController(state: AppState): ConnectionControlle
 
       return () => {
         assetListeners.delete(listener);
+      };
+    },
+
+    subscribeRecording(listener: RecordingListener): () => void {
+      recordingListeners.add(listener);
+
+      return () => {
+        recordingListeners.delete(listener);
       };
     },
 
