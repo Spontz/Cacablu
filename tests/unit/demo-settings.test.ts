@@ -73,3 +73,24 @@ describe('Demo Settings duration', () => {
     expect(validateDemoSettingsDraft(draft(0))).toEqual([]);
   });
 });
+
+describe('Demo Settings tempo', () => {
+  it('sends the stored BPM and omits it when the project has none, so Phoenix keeps its own', () => {
+    const stored = demoSettingsFromProject({ variables: new Map([['demoBpm', '145']]), bars: [] });
+    const missing = demoSettingsFromProject({ variables: new Map(), bars: [] });
+
+    expect(buildDemoSettingsPayload(stored).demoBpm).toBe(145);
+    expect(buildDemoSettingsPayload(missing)).not.toHaveProperty('demoBpm');
+  });
+
+  it('rejects a tempo that is not positive', () => {
+    expect(validateDemoSettingsDraft({ ...draft(10), demoBpm: 0 }).map((error) => error.path)).toContain('demoBpm');
+  });
+
+  it('sends the loading screen of the project with its section header', () => {
+    const stored = demoSettingsFromProject({ variables: new Map([['loaderCode', 'id loader']]), bars: [] });
+
+    expect(atob(buildDemoSettingsPayload(stored).loaderBase64 ?? '')).toBe(':::loading\r\nid loader');
+    expect(buildDemoSettingsPayload(draft(10))).not.toHaveProperty('loaderBase64');
+  });
+});

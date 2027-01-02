@@ -8,6 +8,10 @@ export interface DemoSettingsDraft {
   sound: boolean;
   debugGrid: boolean;
   logDetail: LogDetail;
+  /** Tempo of the "beatPhase" variable; undefined keeps the one Phoenix has. */
+  demoBpm?: number;
+  /** Loading screen script of the project (config/loader.spo); undefined keeps the one Phoenix has. */
+  loader?: string;
 }
 
 export interface DemoSettingsValidationError {
@@ -30,7 +34,24 @@ export function demoSettingsFromProject(
     sound: readBoolean(variables, ['demoSound', 'sound'], true),
     debugGrid: readBoolean(variables, ['debugEnableGrid'], true),
     logDetail: readLogDetail(variables, ['logDetail', 'log_detail'], 1),
+    ...readBpm(variables),
+    ...readLoader(variables),
   };
+}
+
+function readLoader(variables: ReadonlyMap<string, string>): { loader?: string } {
+  const code = variables.get('loaderCode')?.trimStart() ?? '';
+  if (code === '') return {};
+  return { loader: code.startsWith(':::loading') ? code : `:::loading\r\n${code}` };
+}
+
+function toBase64(value: string): string {
+  return btoa(Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join(''));
+}
+
+function readBpm(variables: ReadonlyMap<string, string>): { demoBpm?: number } {
+  const value = Number(variables.get('demoBpm') ?? variables.get('demo_bpm') ?? '');
+  return Number.isFinite(value) && value > 0 ? { demoBpm: value } : {};
 }
 
 export function calculateDemoEnd(db: Pick<ProjectDatabase, 'bars'> | null): number {
@@ -48,6 +69,8 @@ export function buildDemoSettingsPayload(draft: DemoSettingsDraft): DemoSettings
     debugFloor: draft.debugGrid,
     logDetail: draft.logDetail,
     demoEnd: draft.demoEnd,
+    ...(draft.demoBpm === undefined ? {} : { demoBpm: draft.demoBpm }),
+    ...(draft.loader === undefined ? {} : { loaderBase64: toBase64(draft.loader) }),
   };
 }
 
@@ -58,6 +81,9 @@ export function validateDemoSettingsDraft(draft: DemoSettingsDraft): DemoSetting
   }
   if (!Number.isFinite(draft.demoEnd) || draft.demoEnd < 0) {
     errors.push({ path: 'demoEnd', message: 'Demo end must be a finite time greater than or equal to 0.' });
+  }
+  if (draft.demoBpm !== undefined && !(draft.demoBpm > 0 && draft.demoBpm <= 1000)) {
+    errors.push({ path: 'demoBpm', message: 'Demo BPM must be between 1 and 1000, or empty.' });
   }
   if (!LOG_DETAIL_OPTIONS.some((option) => option.value === draft.logDetail)) {
     errors.push({ path: 'logDetail', message: 'Log detail is not supported.' });

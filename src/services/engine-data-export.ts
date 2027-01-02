@@ -150,6 +150,8 @@ async function writeResourcePool(
   let filesWritten = 0;
 
   for (const file of db.files) {
+    // Disabled files are not published, as in the live pool sync
+    if (!file.enabled) continue;
     const parentId = normalizeParentId(file.parent);
     const parent = parentId ? await getFolderHandle(parentId) : poolDirectory;
     const fileHandle = await parent.getFileHandle(file.name, { create: true });
@@ -259,7 +261,9 @@ function formatGraphicsConfig(db: Pick<ProjectDatabase, 'fbos' | 'variables'>): 
   const lines: string[] = [];
 
   for (const entry of GRAPHICS_VARIABLES) {
-    lines.push(`${entry.outputName} ${getGraphicsVariableValue(db.variables, entry)}`);
+    const value = getGraphicsVariableValue(db.variables, entry);
+    // Phoenix reports an error for a setting without a value: leave its default instead
+    if (value !== '') lines.push(`${entry.outputName} ${value}`);
   }
 
   if (lines.length > 0 && db.fbos.length > 0) {
@@ -298,12 +302,14 @@ const CONTROL_VARIABLES = [
   { outputName: 'demo_name', sourceName: 'demoName' },
   { outputName: 'debug', value: '1' },
   { outputName: 'loop', sourceName: 'demoLoop' },
-  { outputName: 'sound', value: '1' },
+  { outputName: 'sound', sourceName: 'demoSound', fallback: '1' },
   { outputName: 'demo_start', sourceName: 'startTime' },
   { outputName: 'demo_end', sourceName: 'endTime' },
+  { outputName: 'demo_bpm', sourceName: 'demoBpm' },
+  { outputName: 'log_detail', sourceName: 'logDetail' },
   { outputName: 'slave', value: '1' },
   { outputName: 'debugEnableAxis', value: '1' },
-  { outputName: 'debugEnableFloor', value: '1' },
+  { outputName: 'debugEnableFloor', sourceName: 'debugEnableGrid', fallback: '1' },
 ] as const;
 
 function formatLoaderConfig(variables: ReadonlyMap<string, string>): string {
@@ -316,9 +322,10 @@ function formatLoaderConfig(variables: ReadonlyMap<string, string>): string {
 }
 
 function formatControlConfig(variables: ReadonlyMap<string, string>): string {
-  const lines = CONTROL_VARIABLES.map((entry) => (
-    `${entry.outputName} ${getControlVariableValue(variables, entry)}`
-  ));
+  const lines = CONTROL_VARIABLES.flatMap((entry) => {
+    const value = getControlVariableValue(variables, entry);
+    return value === '' ? [] : [`${entry.outputName} ${value}`];
+  });
 
   return `${lines.join('\r\n')}\r\n`;
 }
@@ -328,7 +335,7 @@ function getControlVariableValue(
   entry: (typeof CONTROL_VARIABLES)[number],
 ): string {
   if ('value' in entry) return entry.value;
-  return getVariableValue(variables, entry.sourceName);
+  return getVariableValue(variables, entry.sourceName) || ('fallback' in entry ? entry.fallback : '');
 }
 
 function getGraphicsVariableValue(
@@ -364,11 +371,13 @@ function formatSectionFile(bar: ProjectDatabase['bars'][number]): string {
     `end ${formatNumber(bar.endTime)}`,
     `enabled ${bar.enabled ? 1 : 0}`,
     `layer ${bar.layer}`,
-    `blend ${bar.srcBlending} ${bar.dstBlending}`,
-    `blendequation ${bar.blendingEQ}`,
-    '',
-    toText(bar.script),
   ];
+  // Same rule as the live sync: Phoenix rejects blend lines without values
+  if (bar.srcBlending.trim() !== '' && bar.dstBlending.trim() !== '') {
+    lines.push(`blend ${bar.srcBlending} ${bar.dstBlending}`);
+  }
+  if (bar.blendingEQ.trim() !== '') lines.push(`blendequation ${bar.blendingEQ}`);
+  lines.push('', toText(bar.script));
 
   return lines.join('\r\n');
 }

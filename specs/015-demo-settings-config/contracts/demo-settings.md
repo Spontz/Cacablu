@@ -43,9 +43,16 @@ Replaces Phoenix demo control settings. Cacablu stores `demoEnd` in project DB v
   "sound": true,
   "debugFloor": true,
   "logDetail": 1,
-  "demoEnd": 120
+  "demoEnd": 120,
+  "demoBpm": 145
 }
 ```
+
+`demoBpm` is optional (tempo of `beatPhase`, `demo_bpm` in `control.spo`). When it is absent,
+Phoenix keeps its current value. The response settings report it.
+
+`loaderBase64` is optional: the loading screen script (it must start with `:::loading`), base64
+encoded. Phoenix writes it to `config/loader.spo`; it is shown the next time Phoenix starts.
 
 ### Successful Response
 
@@ -62,7 +69,8 @@ Replaces Phoenix demo control settings. Cacablu stores `demoEnd` in project DB v
     "demoStart": 0,
     "demoEnd": 120,
     "debug": true,
-    "slave": true
+    "slave": true,
+    "demoBpm": 145
   },
   "path": "config/control.spo"
 }

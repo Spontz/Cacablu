@@ -21,6 +21,9 @@ export interface DemoSettings {
   demoEnd: number;
   debug?: boolean;
   slave?: boolean;
+  demoBpm?: number;
+  /** Request only: the loading screen script, base64 encoded. */
+  loaderBase64?: string;
 }
 
 export interface DemoSettingsResponse {
@@ -127,6 +130,7 @@ function normalizeDemoSettings(input: unknown): DemoSettings | null {
     demoEnd: value.demoEnd,
     debug: typeof value.debug === 'boolean' ? value.debug : true,
     slave: typeof value.slave === 'boolean' ? value.slave : true,
+    ...(typeof value.demoBpm === 'number' ? { demoBpm: value.demoBpm } : {}),
   };
 }
 

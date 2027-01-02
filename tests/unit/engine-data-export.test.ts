@@ -231,7 +231,6 @@ describe('exportEngineDataPool', () => {
       'gl_height 360',
       'gl_aspect 1.7777777777777777',
       'gl_vsync 1',
-      'gl_colorDepth ',
       '',
       'fbo_0_ratio 1',
       'fbo_0_format RGBA',
@@ -281,6 +280,25 @@ describe('exportEngineDataPool', () => {
       '',
       'draw something here',
     ].join('\r\n'));
+  });
+
+  it('omits empty blend lines and disabled files, and keeps the tempo', async () => {
+    const engineDirectory = createMemoryDirectory('engine');
+    engineDirectory.directories.set('resources', createMemoryDirectory('resources'));
+    const db = makeDb();
+    db.variables.set('demoBpm', '145');
+    db.variables.delete('startTime');
+    db.bars[0] = { ...db.bars[0], srcBlending: '', dstBlending: '', blendingEQ: '' };
+    db.files[1] = { ...db.files[1], enabled: false };
+
+    await exportEngineDataPool({ db, pickDirectory: async () => engineDirectory });
+
+    const dataDirectory = engineDirectory.directories.get('data');
+    expect(dataDirectory?.files.get('51-drawVolumeImage.spo')).not.toMatch(/blend/);
+    expect(dataDirectory?.directories.get('pool')?.files.has('root.txt')).toBe(false);
+    const control = dataDirectory?.directories.get('config')?.files.get('control.spo') as string;
+    expect(control).toContain('demo_bpm 145\r\n');
+    expect(control).not.toContain('demo_start');
   });
 
   it('does not create data folders when folder selection is cancelled', async () => {

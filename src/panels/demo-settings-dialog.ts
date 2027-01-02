@@ -99,6 +99,11 @@ function renderDemoSettingsContent(host: HTMLElement, options: DemoSettingsConte
     (value) => { draft.logDetail = Number.parseInt(value, 10) as LogDetail; },
   );
   const demoEnd = createNumberInput(draft.demoEnd, (value) => { draft.demoEnd = value; });
+  const demoBpm = createNumberInput(draft.demoBpm ?? Number.NaN, (value) => {
+    draft.demoBpm = demoBpm.value.trim() === '' ? undefined : value;
+  });
+  demoBpm.value = draft.demoBpm === undefined ? '' : formatTime(draft.demoBpm);
+  demoBpm.placeholder = 'Keep Phoenix value';
 
   fields.append(
     labeled('Title', title, 'demoName'),
@@ -107,6 +112,7 @@ function renderDemoSettingsContent(host: HTMLElement, options: DemoSettingsConte
     labeled('', checkboxLabel(debugGrid, 'Debug grid'), 'debugGrid'),
     labeled('Log detail', logDetail, 'logDetail'),
     labeled('Demo end', demoEnd, 'demoEnd'),
+    labeled('Demo BPM', demoBpm, 'demoBpm'),
   );
 
   const errorBox = document.createElement('div');
